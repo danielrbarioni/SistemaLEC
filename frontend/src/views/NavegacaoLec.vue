@@ -650,8 +650,8 @@
           </div>
         </div>
 
-        <!-- Filtros Específicos da Tabela 2 (Exames Pré-Op e Consultas Pré-Op) -->
-        <div v-if="abaAtiva === 'T2'" class="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <!-- Filtros Específicos das Tabelas 2 e 4 (Exames Pré-Op e Consultas Pré-Op) -->
+        <div v-if="abaAtiva === 'T2' || abaAtiva === 'T4'" class="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <div class="form-group">
             <label class="form-label font-semibold text-xs">Filtrar por Grupo ou Exame Solicitado</label>
             <select v-model="filtroGrupoExame22" class="form-control text-xs py-1.5">
@@ -704,33 +704,6 @@
             </select>
           </div>
         </div>
-
-        <!-- Filtros Específicos da Tabela 4 (Consultas Solicitadas pela APA) -->
-        <div v-if="abaAtiva === 'T4'" class="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="form-group">
-            <label class="form-label font-semibold text-xs">Situação das Consultas Solicitadas pela APA</label>
-            <select v-model="filtroSituacaoConsultaPosApa4" class="form-control text-xs py-1.5">
-              <option value="">Todas as situações</option>
-              <option value="COM_CONSULTA">Com alguma consulta solicitada pela APA agendada/realizada</option>
-              <option value="REALIZADA">Com consulta solicitada pela APA Realizada</option>
-              <option value="AGENDADA">Com consulta solicitada pela APA Agendada (Hoje / Futuro)</option>
-              <option value="NAO_REALIZADA">Com consulta solicitada pela APA Não Realizada (Data Passada ou Faltosa)</option>
-              <option value="AGENDADA_PASSADA">Com consulta solicitada pela APA Agendada em Data Passada (Sem Desfecho)</option>
-              <option value="FALTOSA">Com consulta solicitada pela APA Faltosa (Paciente / Profissional)</option>
-              <option value="SEM_CONSULTA">Sem consulta solicitada pela APA registrada</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label font-semibold text-xs">Grades de Consultas Solicitadas pela APA</label>
-            <select v-model="filtroGradeConsultaPosApa4" class="form-control text-xs py-1.5">
-              <option value="">Todas as grades solicitadas pela APA</option>
-              <option v-for="gpa in gradesPosApaAtivas" :key="gpa.sigla" :value="gpa.sigla">
-                {{ gpa.sigla }} — {{ gpa.nome }}
-              </option>
-            </select>
-          </div>
-        </div>
       </div>
     </Card>
 
@@ -741,6 +714,18 @@
           Exibindo <strong class="text-gray-900">{{ linhasFiltradas.length }}</strong> registro(s)
           <span class="text-gray-400">· Ordenação: {{ abaAtualInfo?.ordenacaoTexto }}</span>
         </div>
+        <button
+          type="button"
+          @click="exportarTabelaExcel"
+          :disabled="loading"
+          class="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs rounded-lg shadow-2xs transition cursor-pointer"
+          :title="abaPossuiClassificacoes
+            ? 'Exportar planilha Excel (.xlsx) desta tabela com 1 aba para cada subtabela mantendo os filtros aplicados'
+            : 'Exportar planilha Excel (.xlsx) desta tabela mantendo os filtros aplicados'"
+        >
+          <span>📥</span>
+          <span>Exportar Excel (.xlsx)</span>
+        </button>
       </div>
 
       <div v-if="loading" class="flex justify-center items-center py-12">
@@ -769,18 +754,16 @@
               <th class="px-2 py-2.5 text-center font-bold text-gray-600 uppercase tracking-wider leading-tight w-[112px]">
                 Status da<br />{{ isAbaApa ? 'APA' : 'Consulta EPO' }}
               </th>
-              <template v-if="abaAtiva === 'T2'">
+              <template v-if="abaAtiva === 'T2' || abaAtiva === 'T4'">
                 <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider">
                   Exames Pré-Operatórios Solicitados
+                  <span v-if="abaAtiva === 'T4'" class="block text-[10px] font-semibold text-emerald-700 normal-case">
+                    (Solicitados no dia da APA ou após a APA)
+                  </span>
                 </th>
                 <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider w-[180px]">
                   Consultas Pré-Operatórias<br />
                   <span class="text-[10px] font-semibold text-gray-500">({{ siglasPreopTexto }})</span>
-                </th>
-              </template>
-              <template v-if="abaAtiva === 'T4'">
-                <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider">
-                  Consultas solicitadas pela APA ({{ siglasPosApaTexto }})
                 </th>
               </template>
               <th
@@ -871,12 +854,12 @@
                 </div>
               </td>
 
-              <!-- Colunas exclusivas da Tabela 2: Cards de Exames Pré-Op e Consultas Pré-Op -->
-              <template v-if="abaAtiva === 'T2'">
+              <!-- Colunas das Tabelas 2 e 4: Cards de Exames Pré-Op e Consultas Pré-Op -->
+              <template v-if="abaAtiva === 'T2' || abaAtiva === 'T4'">
                 <!-- Cards de Exames Pré-Operatórios Solicitados (Padrão: Ver todos) -->
                 <td class="px-2.5 py-2.5 align-top">
                   <div v-if="!row.exames_solicitados || row.exames_solicitados.length === 0" class="text-[11px] text-gray-400 italic">
-                    Nenhum exame pré-op solicitado no período
+                    {{ abaAtiva === 'T4' ? 'Nenhum exame pré-op solicitado no dia da APA ou após a APA' : 'Nenhum exame pré-op solicitado no período' }}
                   </div>
                   <div v-else class="space-y-1.5">
                     <!-- Resumo de liberação dos exames -->
@@ -924,7 +907,7 @@
                 <!-- Cards de Consultas Pré-Operatórias Solicitadas -->
                 <td class="px-2.5 py-2.5 align-top w-[180px] max-w-[195px]">
                   <div v-if="!row.consultas_preop || row.consultas_preop.length === 0" class="text-[10.5px] text-gray-400 italic">
-                    Nenhuma consulta pré-op registrada
+                    {{ abaAtiva === 'T4' ? 'Nenhuma consulta pré-op no dia da APA ou após a APA' : 'Nenhuma consulta pré-op registrada' }}
                   </div>
                   <div v-else class="flex flex-col gap-1">
                     <div
@@ -941,36 +924,6 @@
                       <div class="flex items-center justify-between gap-1 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
                         <span class="font-extrabold uppercase leading-none">{{ cp.status }}</span>
                         <span class="font-mono opacity-90 shrink-0 leading-none">{{ formatarDataHora(cp.data) }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </td>
-              </template>
-
-              <!-- Coluna exclusiva da Tabela 4: Consultas solicitadas pela APA -->
-              <template v-if="abaAtiva === 'T4'">
-                <td class="px-2.5 py-2.5 align-top">
-                  <div v-if="gradesPosApaAtivas.length === 0" class="text-[11px] text-gray-400 italic">
-                    Nenhuma grade configurada em "Consultas e Exames monitorados" (Item 5)
-                  </div>
-                  <div v-else-if="!row.consultas_pos_apa || row.consultas_pos_apa.length === 0" class="text-[11px] text-gray-400 italic">
-                    Nenhuma consulta solicitada pela APA registrada
-                  </div>
-                  <div v-else class="flex flex-wrap gap-1.5">
-                    <div
-                      v-for="cpa in row.consultas_pos_apa"
-                      :key="cpa.sigla"
-                      class="px-2 py-1.5 rounded-md border text-[10.5px] flex flex-col justify-between min-w-[155px] max-w-[220px] shadow-2xs"
-                      :class="getCardConsultaPreopClass(cpa.status)"
-                      :title="`${cpa.sigla} - ${cpa.nome}`"
-                    >
-                      <div>
-                        <div class="font-extrabold">{{ cpa.sigla }}</div>
-                        <div class="text-[10px] leading-snug break-words opacity-90 mt-0.5">{{ cpa.nome }}</div>
-                      </div>
-                      <div class="flex items-center justify-between gap-2 mt-1 pt-0.5 border-t border-black/10 text-[10px]">
-                        <span class="font-extrabold uppercase">{{ cpa.status }}</span>
-                        <span class="font-mono opacity-85">{{ formatarDataHora(cpa.data) }}</span>
                       </div>
                     </div>
                   </div>
@@ -1111,15 +1064,14 @@
 
         <!-- Abas internas do Modal de Configuração em 2 Fileiras de Retângulos (Sem Barra de Rolagem) -->
         <div class="bg-slate-50 p-2 rounded-xl border border-slate-200 shrink-0">
-          <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
-              v-for="(tab, tIdx) in abasModalConfig"
+              v-for="tab in abasModalConfig"
               :key="tab.id"
               type="button"
               @click="abaModalConfig = tab.id"
               class="p-2.5 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between"
               :class="[
-                tIdx < 3 ? 'sm:col-span-2' : 'sm:col-span-3',
                 abaModalConfig === tab.id
                   ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
                   : 'bg-white border-gray-200 hover:bg-indigo-50/50 text-gray-800'
@@ -1394,6 +1346,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import { useToast } from 'vue-toastification';
+import * as XLSX from 'xlsx-js-style';
 import api from '../services/api';
 import Card from '../components/Card.vue';
 import Button from '../components/Button.vue';
@@ -1413,7 +1366,6 @@ const config = ref<any>({
   grades_epo: [],
   grades_preop: [],
   grades_apa: [],
-  grades_pos_apa: [],
   grupos_exames: []
 });
 
@@ -1442,15 +1394,11 @@ const filtroDataAte = ref('');
 const filtroStatusConsulta = ref('');
 const gradesSelecionadasFiltro = ref<string[]>([]);
 
-// Filtros adicionais exclusivos da Tabela 2
+// Filtros adicionais das Tabelas 2 e 4 (Exames Pré-Op e Consultas Pré-Op)
 const filtroGrupoExame22 = ref('');
 const filtroSituacaoExames22 = ref('');
 const filtroSituacaoConsultaPreop22 = ref('');
 const filtroGradeConsultaPreop22 = ref('');
-
-// Filtros adicionais exclusivos da Tabela 4 (Consultas Solicitadas pela APA)
-const filtroSituacaoConsultaPosApa4 = ref('');
-const filtroGradeConsultaPosApa4 = ref('');
 
 // Controle de recolhimento de cards de exames por prontuário (Padrão: todos visíveis = false)
 const examesRecolhidos = ref<Record<string, boolean>>({});
@@ -1571,8 +1519,8 @@ const abasTabelas = computed(() => {
       estagioBadgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
       codigo: 'Tabela 4',
       titulo: 'APA realizada',
-      subtitulo: 'Avaliação Pré-Anestésica concluída',
-      regraAutomatica: 'Filtro automático: consulta mais recente por (Prontuário + Grade APA) com status Realizado (ou enviada como Realizada sem registro no AGHU) · Ordenação: da data mais antiga para a mais recente.',
+      subtitulo: 'Cards de Exames e Consultas Pré-Op solicitados a partir da APA',
+      regraAutomatica: 'Filtro automático: consulta mais recente por (Prontuário + Grade APA) com status Realizado (ou enviada como Realizada sem registro no AGHU), exibindo os cards dos exames e consultas pré-operatórias solicitados no dia da APA ou após a APA · Ordenação: da data mais antiga para a mais recente.',
       ordenacaoTexto: 'Data da APA (mais antiga ➔ mais recente)',
       ...r4,
       activeClass: 'bg-emerald-700 border-emerald-700 text-white shadow-sm ring-2 ring-emerald-300',
@@ -1592,7 +1540,6 @@ const abaAtualInfo = computed(() => abasTabelas.value.find(a => a.id === abaAtiv
 const gradesEpoAtivas = computed(() => (config.value.grades_epo || []).filter((g: any) => g.ativo !== false));
 const gradesPreopAtivas = computed(() => (config.value.grades_preop || []).filter((g: any) => g.ativo !== false));
 const gradesApaAtivas = computed(() => (config.value.grades_apa || []).filter((g: any) => g.ativo !== false));
-const gradesPosApaAtivas = computed(() => (config.value.grades_pos_apa || []).filter((g: any) => g.ativo !== false));
 const gruposExamesAtivos = computed(() => (config.value.grupos_exames || []).filter((g: any) => g.ativo !== false));
 
 const siglasPreopTexto = computed(() => {
@@ -1603,11 +1550,6 @@ const siglasPreopTexto = computed(() => {
 const siglasApaTexto = computed(() => {
   const list = gradesApaAtivas.value.map((g: any) => g.sigla);
   return list.length > 0 ? list.join(' / ') : 'APA';
-});
-
-const siglasPosApaTexto = computed(() => {
-  const list = gradesPosApaAtivas.value.map((g: any) => g.sigla);
-  return list.length > 0 ? list.join(' / ') : 'A configurar';
 });
 
 // Definição das Subtabelas e Opções de Classificação por Tabela (1.2, 2, 3.2 e 4)
@@ -1958,8 +1900,6 @@ const limparFiltrosTabela = () => {
   filtroSituacaoExames22.value = '';
   filtroSituacaoConsultaPreop22.value = '';
   filtroGradeConsultaPreop22.value = '';
-  filtroSituacaoConsultaPosApa4.value = '';
-  filtroGradeConsultaPosApa4.value = '';
   paginaAtual.value = 1;
 };
 
@@ -2033,126 +1973,119 @@ const listaBaseAbaAtiva = computed(() => {
   }
 });
 
-const linhasFiltradas = computed(() => {
-  return listaBaseAbaAtiva.value.filter(row => {
-    // 0. Filtro de Lista Principal vs Subtabela nas Tabelas 1.2, 2, 3.2 e 4
-    if (abaPossuiClassificacoes.value) {
-      const subRow = row.subtabela || 'PRINCIPAL';
-      if (subRow !== subtabelaAtiva.value) return false;
-      // 0.1. Subdivisão dentro das subtabelas que possuem ação (Ações Pendentes vs Ações Solicitadas)
-      if (subtabelaPossuiSubdivisao.value) {
-        const isSolicitada = Boolean(row.classificacao_info?.acao_realizada);
-        if (substatusAcaoAtiva.value === 'PENDENTES' && isSolicitada) return false;
-        if (substatusAcaoAtiva.value === 'SOLICITADAS' && !isSolicitada) return false;
+const aplicarFiltrosDaTela = (
+  row: any,
+  abaId: AbaTabelaId,
+  filtroSubtabela?: { subtabela: string; substatusAcao?: 'PENDENTES' | 'SOLICITADAS' }
+) => {
+  // 0. Filtro de Lista Principal vs Subtabela nas Tabelas 1.2, 2, 3.2 e 4
+  if (filtroSubtabela) {
+    const subRow = row.subtabela || 'PRINCIPAL';
+    if (subRow !== filtroSubtabela.subtabela) return false;
+    // 0.1. Subdivisão dentro das subtabelas que possuem ação (Ações Pendentes vs Ações Solicitadas)
+    if (filtroSubtabela.substatusAcao) {
+      const isSolicitada = Boolean(row.classificacao_info?.acao_realizada);
+      if (filtroSubtabela.substatusAcao === 'PENDENTES' && isSolicitada) return false;
+      if (filtroSubtabela.substatusAcao === 'SOLICITADAS' && !isSolicitada) return false;
+    }
+  }
+
+  // 1. Prontuário ou Nome
+  if (filtroProntuario.value.trim()) {
+    const q = filtroProntuario.value.trim().toLowerCase();
+    const matchCod = String(row.prontuario).toLowerCase().includes(q);
+    const matchNome = (row.nome_paciente || '').toLowerCase().includes(q);
+    if (!matchCod && !matchNome) return false;
+  }
+
+  // 2. Grade(s) selecionada(s)
+  if (gradesSelecionadasFiltro.value.length > 0) {
+    if (!gradesSelecionadasFiltro.value.includes(row.grade_sigla)) return false;
+  }
+
+  // 3. Intervalo de Data da Consulta
+  if (filtroDataDe.value || filtroDataAte.value) {
+    const dtOnly = (row.data_consulta || '').split(' ')[0];
+    if (!dtOnly) return false;
+    if (filtroDataDe.value && dtOnly < filtroDataDe.value) return false;
+    if (filtroDataAte.value && dtOnly > filtroDataAte.value) return false;
+  }
+
+  // 4. Status da Consulta (T1_2, T2, T3_2 e T4)
+  if (filtroStatusConsulta.value) {
+    if (abaId === 'T2' || abaId === 'T4') {
+      if (filtroStatusConsulta.value === 'Realizado (sem registro no AGHU)') {
+        if (!row.promovido_sem_registro) return false;
+      } else if (filtroStatusConsulta.value === 'Realizado') {
+        if (row.promovido_sem_registro) return false;
       }
+    } else {
+      if (row.status !== filtroStatusConsulta.value) return false;
     }
+  }
 
-    // 1. Prontuário ou Nome
-    if (filtroProntuario.value.trim()) {
-      const q = filtroProntuario.value.trim().toLowerCase();
-      const matchCod = String(row.prontuario).toLowerCase().includes(q);
-      const matchNome = (row.nome_paciente || '').toLowerCase().includes(q);
-      if (!matchCod && !matchNome) return false;
-    }
+  // 5. Filtros de Exames Pré-Op e Consultas Pré-Op (Tabelas 2 e 4)
+  if (abaId === 'T2' || abaId === 'T4') {
+    const exames: any[] = row.exames_solicitados || [];
+    const preops: any[] = row.consultas_preop || [];
 
-    // 2. Grade(s) selecionada(s)
-    if (gradesSelecionadasFiltro.value.length > 0) {
-      if (!gradesSelecionadasFiltro.value.includes(row.grade_sigla)) return false;
-    }
-
-    // 3. Intervalo de Data da Consulta
-    if (filtroDataDe.value || filtroDataAte.value) {
-      const dtOnly = (row.data_consulta || '').split(' ')[0];
-      if (!dtOnly) return false;
-      if (filtroDataDe.value && dtOnly < filtroDataDe.value) return false;
-      if (filtroDataAte.value && dtOnly > filtroDataAte.value) return false;
-    }
-
-    // 4. Status da Consulta (T1_2, T2, T3_2 e T4)
-    if (filtroStatusConsulta.value) {
-      if (abaAtiva.value === 'T2' || abaAtiva.value === 'T4') {
-        if (filtroStatusConsulta.value === 'Realizado (sem registro no AGHU)') {
-          if (!row.promovido_sem_registro) return false;
-        } else if (filtroStatusConsulta.value === 'Realizado') {
-          if (row.promovido_sem_registro) return false;
-        }
+    if (filtroGrupoExame22.value) {
+      if (filtroGrupoExame22.value.startsWith('EXAME:')) {
+        const siglaExAlvo = filtroGrupoExame22.value.replace('EXAME:', '');
+        if (!exames.some(e => e.sigla === siglaExAlvo)) return false;
       } else {
-        if (row.status !== filtroStatusConsulta.value) return false;
+        if (!exames.some(e => e.grupo_id === filtroGrupoExame22.value)) return false;
       }
     }
 
-    // 5. Filtros exclusivos da Tabela 2
-    if (abaAtiva.value === 'T2') {
-      const exames: any[] = row.exames_solicitados || [];
-      const preops: any[] = row.consultas_preop || [];
-
-      if (filtroGrupoExame22.value) {
-        if (filtroGrupoExame22.value.startsWith('EXAME:')) {
-          const siglaExAlvo = filtroGrupoExame22.value.replace('EXAME:', '');
-          if (!exames.some(e => e.sigla === siglaExAlvo)) return false;
-        } else {
-          if (!exames.some(e => e.grupo_id === filtroGrupoExame22.value)) return false;
-        }
+    if (filtroSituacaoExames22.value) {
+      if (filtroSituacaoExames22.value === 'COM_EXAMES' && exames.length === 0) return false;
+      if (filtroSituacaoExames22.value === 'SEM_EXAMES' && exames.length > 0) return false;
+      if (filtroSituacaoExames22.value === 'TODOS_LIBERADOS') {
+        if (exames.length === 0 || !exames.every(e => e.status_categoria === 'LIBERADO')) return false;
       }
-
-      if (filtroSituacaoExames22.value) {
-        if (filtroSituacaoExames22.value === 'COM_EXAMES' && exames.length === 0) return false;
-        if (filtroSituacaoExames22.value === 'SEM_EXAMES' && exames.length > 0) return false;
-        if (filtroSituacaoExames22.value === 'TODOS_LIBERADOS') {
-          if (exames.length === 0 || !exames.every(e => e.status_categoria === 'LIBERADO')) return false;
-        }
-        if (filtroSituacaoExames22.value === 'COM_PENDENTES') {
-          if (!exames.some(e => e.status_categoria !== 'LIBERADO')) return false;
-        }
-      }
-
-      if (filtroGradeConsultaPreop22.value || filtroSituacaoConsultaPreop22.value) {
-        const sigAlvo = filtroGradeConsultaPreop22.value;
-        const sitAlvo = filtroSituacaoConsultaPreop22.value;
-        const preopsAlvo = sigAlvo ? preops.filter(p => p.sigla === sigAlvo) : preops;
-
-        if (sigAlvo && !sitAlvo) {
-          if (preopsAlvo.length === 0) return false;
-        }
-
-        if (sitAlvo) {
-          if (sitAlvo === 'COM_CONSULTA' && preopsAlvo.length === 0) return false;
-          if (sitAlvo === 'SEM_CONSULTA' && preopsAlvo.length > 0) return false;
-          if (sitAlvo === 'REALIZADA' && !preopsAlvo.some(p => p.status === 'Realizado')) return false;
-          if (sitAlvo === 'AGENDADA' && !preopsAlvo.some(p => p.status === 'Agendado')) return false;
-          if (sitAlvo === 'NAO_REALIZADA' && !preopsAlvo.some(p => p.status === 'Agendado (Data Passada)' || p.status.includes('Falta'))) return false;
-          if (sitAlvo === 'AGENDADA_PASSADA' && !preopsAlvo.some(p => p.status === 'Agendado (Data Passada)')) return false;
-          if (sitAlvo === 'FALTOSA' && !preopsAlvo.some(p => p.status.includes('Falta'))) return false;
-        }
+      if (filtroSituacaoExames22.value === 'COM_PENDENTES') {
+        if (!exames.some(e => e.status_categoria !== 'LIBERADO')) return false;
       }
     }
 
-    // 6. Filtros exclusivos da Tabela 4 (Consultas Solicitadas pela APA)
-    if (abaAtiva.value === 'T4') {
-      const posApas: any[] = row.consultas_pos_apa || [];
-      if (filtroGradeConsultaPosApa4.value || filtroSituacaoConsultaPosApa4.value) {
-        const sigAlvo4 = filtroGradeConsultaPosApa4.value;
-        const sitAlvo4 = filtroSituacaoConsultaPosApa4.value;
-        const posApasAlvo = sigAlvo4 ? posApas.filter(p => p.sigla === sigAlvo4) : posApas;
+    if (filtroGradeConsultaPreop22.value || filtroSituacaoConsultaPreop22.value) {
+      const sigAlvo = filtroGradeConsultaPreop22.value;
+      const sitAlvo = filtroSituacaoConsultaPreop22.value;
+      const preopsAlvo = sigAlvo ? preops.filter(p => p.sigla === sigAlvo) : preops;
 
-        if (sigAlvo4 && !sitAlvo4) {
-          if (posApasAlvo.length === 0) return false;
-        }
+      if (sigAlvo && !sitAlvo) {
+        if (preopsAlvo.length === 0) return false;
+      }
 
-        if (sitAlvo4) {
-          if (sitAlvo4 === 'COM_CONSULTA' && posApasAlvo.length === 0) return false;
-          if (sitAlvo4 === 'SEM_CONSULTA' && posApasAlvo.length > 0) return false;
-          if (sitAlvo4 === 'REALIZADA' && !posApasAlvo.some(p => p.status === 'Realizado')) return false;
-          if (sitAlvo4 === 'AGENDADA' && !posApasAlvo.some(p => p.status === 'Agendado')) return false;
-          if (sitAlvo4 === 'NAO_REALIZADA' && !posApasAlvo.some(p => p.status === 'Agendado (Data Passada)' || p.status.includes('Falta'))) return false;
-          if (sitAlvo4 === 'AGENDADA_PASSADA' && !posApasAlvo.some(p => p.status === 'Agendado (Data Passada)')) return false;
-          if (sitAlvo4 === 'FALTOSA' && !posApasAlvo.some(p => p.status.includes('Falta'))) return false;
-        }
+      if (sitAlvo) {
+        if (sitAlvo === 'COM_CONSULTA' && preopsAlvo.length === 0) return false;
+        if (sitAlvo === 'SEM_CONSULTA' && preopsAlvo.length > 0) return false;
+        if (sitAlvo === 'REALIZADA' && !preopsAlvo.some(p => p.status === 'Realizado')) return false;
+        if (sitAlvo === 'AGENDADA' && !preopsAlvo.some(p => p.status === 'Agendado')) return false;
+        if (sitAlvo === 'NAO_REALIZADA' && !preopsAlvo.some(p => p.status === 'Agendado (Data Passada)' || p.status.includes('Falta'))) return false;
+        if (sitAlvo === 'AGENDADA_PASSADA' && !preopsAlvo.some(p => p.status === 'Agendado (Data Passada)')) return false;
+        if (sitAlvo === 'FALTOSA' && !preopsAlvo.some(p => p.status.includes('Falta'))) return false;
       }
     }
+  }
 
-    return true;
-  });
+  return true;
+};
+
+const linhasFiltradas = computed(() => {
+  return listaBaseAbaAtiva.value.filter(row =>
+    aplicarFiltrosDaTela(
+      row,
+      abaAtiva.value,
+      abaPossuiClassificacoes.value
+        ? {
+            subtabela: subtabelaAtiva.value,
+            substatusAcao: subtabelaPossuiSubdivisao.value ? substatusAcaoAtiva.value : undefined
+          }
+        : undefined
+    )
+  );
 });
 
 const linhasPaginadas = computed(() => {
@@ -2172,8 +2105,6 @@ watch([
   filtroSituacaoExames22,
   filtroSituacaoConsultaPreop22,
   filtroGradeConsultaPreop22,
-  filtroSituacaoConsultaPosApa4,
-  filtroGradeConsultaPosApa4,
   itensPorPagina
 ], () => {
   paginaAtual.value = 1;
@@ -2284,6 +2215,7 @@ const carregarPaineis = async (forceRefresh = false) => {
     tabela31ApaAgendada.value = data.tabela_3_1_apa_agendada || [];
     tabela32ApaNaoRealizada.value = data.tabela_3_2_apa_nao_realizada || [];
     tabela4ApaRealizada.value = data.tabela_4_apa_realizada || [];
+    window.dispatchEvent(new CustomEvent('navegacao-alertas-updated'));
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao carregar painéis da Navegação do AGHU.');
   } finally {
@@ -2292,17 +2224,490 @@ const carregarPaineis = async (forceRefresh = false) => {
 };
 
 // =========================================================================
+// Exportação para Excel (.xlsx) com Abas por Subtabela e Mesclagem Multi-linhas
+// =========================================================================
+const obterIntervaloDataDadosExportacao = () => {
+  const agora = new Date();
+  const dtInicioJanela = new Date(agora.getFullYear(), agora.getMonth() - janelaMeses.value, agora.getDate());
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const fmtDate = (d: Date) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+  const janelaTxt = `Últimos ${janelaMeses.value} meses (a partir de ${fmtDate(dtInicioJanela)})`;
+
+  if (filtroDataDe.value || filtroDataAte.value) {
+    const deTxt = filtroDataDe.value ? formatarData(filtroDataDe.value) : 'início da janela';
+    const ateTxt = filtroDataAte.value ? formatarData(filtroDataAte.value) : 'data final';
+    return `De ${deTxt} até ${ateTxt} [Janela AGHU: ${janelaTxt}]`;
+  }
+  return janelaTxt;
+};
+
+const obterResumoFiltrosAplicadosExportacao = (abaId: AbaTabelaId) => {
+  const isApa = abaId === 'T3_1' || abaId === 'T3_2' || abaId === 'T4';
+  const labelConsulta = isApa ? 'APA' : 'Consulta EPO';
+  const partes: string[] = [];
+
+  if (filtroProntuario.value.trim()) {
+    partes.push(`Prontuário/Nome="${filtroProntuario.value.trim()}"`);
+  }
+
+  if (filtroDataDe.value || filtroDataAte.value) {
+    const deTxt = filtroDataDe.value ? formatarData(filtroDataDe.value) : 'início';
+    const ateTxt = filtroDataAte.value ? formatarData(filtroDataAte.value) : 'atual';
+    partes.push(`Data da ${labelConsulta}=${deTxt} a ${ateTxt}`);
+  }
+
+  if (filtroStatusConsulta.value) {
+    partes.push(`Status da ${labelConsulta}="${filtroStatusConsulta.value}"`);
+  }
+
+  if (gradesSelecionadasFiltro.value.length > 0) {
+    partes.push(`Grade(s) ${isApa ? 'APA' : 'EPO'}=[${gradesSelecionadasFiltro.value.join(', ')}]`);
+  }
+
+  if (abaId === 'T2' || abaId === 'T4') {
+    if (filtroGrupoExame22.value) {
+      if (filtroGrupoExame22.value.startsWith('EXAME:')) {
+        const sigEx = filtroGrupoExame22.value.replace('EXAME:', '');
+        const exObj = examesMonitoradosAtivos.value.find(e => e.sigla === sigEx);
+        partes.push(`Exame Solicitado="${exObj ? `${exObj.sigla} — ${exObj.descricao}` : sigEx}"`);
+      } else {
+        const grpObj = gruposExamesAtivos.value.find((g: any) => g.id === filtroGrupoExame22.value);
+        partes.push(`Grupo de Exames="${grpObj ? grpObj.nome : filtroGrupoExame22.value}"`);
+      }
+    }
+
+    if (filtroSituacaoExames22.value) {
+      const mapSitEx: Record<string, string> = {
+        COM_EXAMES: 'Com pelo menos 1 exame solicitado',
+        TODOS_LIBERADOS: 'Todos os exames solicitados Liberados',
+        COM_PENDENTES: 'Com exame pendente / em execução',
+        SEM_EXAMES: 'Sem exames pré-op solicitados',
+      };
+      partes.push(`Situação dos Exames Pré-Op="${mapSitEx[filtroSituacaoExames22.value] || filtroSituacaoExames22.value}"`);
+    }
+
+    if (filtroSituacaoConsultaPreop22.value) {
+      const mapSitCp: Record<string, string> = {
+        COM_CONSULTA: 'Com alguma consulta pré-op agendada/realizada',
+        REALIZADA: 'Com consulta pré-op Realizada',
+        AGENDADA: 'Com consulta pré-op Agendada (Hoje / Futuro)',
+        NAO_REALIZADA: 'Com consulta pré-op Não Realizada (Data Passada ou Faltosa)',
+        AGENDADA_PASSADA: 'Com consulta pré-op Agendada em Data Passada (Sem Desfecho)',
+        FALTOSA: 'Com consulta pré-op Faltosa (Paciente / Profissional)',
+        SEM_CONSULTA: 'Sem consulta pré-op registrada',
+      };
+      partes.push(`Situação das Consultas Pré-Op="${mapSitCp[filtroSituacaoConsultaPreop22.value] || filtroSituacaoConsultaPreop22.value}"`);
+    }
+
+    if (filtroGradeConsultaPreop22.value) {
+      const gpObj = gradesPreopAtivas.value.find((g: any) => g.sigla === filtroGradeConsultaPreop22.value);
+      partes.push(`Grade de Consulta Pré-Op="${gpObj ? `${gpObj.sigla} — ${gpObj.nome}` : filtroGradeConsultaPreop22.value}"`);
+    }
+  }
+
+  return partes.length > 0 ? partes.join(' ; ') : 'Nenhum (Todos os registros)';
+};
+
+const criarPlanilhaAbaNavegacao = (
+  rows: any[],
+  abaId: AbaTabelaId,
+  tituloLinha1: string
+) => {
+  const isComExamesEPreop = abaId === 'T2' || abaId === 'T4';
+  const isApa = abaId === 'T3_1' || abaId === 'T3_2' || abaId === 'T4';
+  const labelConsultaPrincipal = isApa ? 'APA' : 'CONSULTA EPO';
+
+  const headers = isComExamesEPreop
+    ? [
+        'PRONTUÁRIO',
+        'NOME DO PACIENTE',
+        `GRADE DA\n${labelConsultaPrincipal}`,
+        `DATA DA\n${labelConsultaPrincipal}`,
+        `STATUS DA\n${labelConsultaPrincipal}`,
+        'GRUPO DO\nEXAME PRÉ-OP.',
+        'SIGLA DO\nEXAME PRÉ-OP.',
+        'NOME DO EXAME PRÉ-OP.',
+        'DATA DO\nEXAME PRÉ-OP.',
+        'STATUS DO\nEXAME PRÉ-OP.',
+        'SIGLA DA\nCONSULTA PRÉ-OP.',
+        'NOME DA GRADE PRÉ-OP.',
+        'DATA DA\nCONSULTA PRÉ-OP.',
+        'STATUS DA\nCONSULTA PRÉ-OP.',
+      ]
+    : [
+        'PRONTUÁRIO',
+        'NOME DO PACIENTE',
+        `GRADE DA\n${labelConsultaPrincipal}`,
+        `DATA DA\n${labelConsultaPrincipal}`,
+        `STATUS DA\n${labelConsultaPrincipal}`,
+      ];
+
+  const numCols = headers.length;
+
+  // Linha 0 (1ª linha da planilha): Título com Estágio/Tabela (+ Subtabela), Data/Hora da Exportação e Intervalo de Dados
+  const rowTitulo = new Array(numCols).fill('');
+  rowTitulo[0] = tituloLinha1;
+
+  const aoa: any[][] = [rowTitulo, headers];
+  const merges: XLSX.Range[] = [
+    // Mescla a 1ª linha (título) de A1 até a última coluna
+    { s: { r: 0, c: 0 }, e: { r: 0, c: numCols - 1 } }
+  ];
+
+  // Rastreia os blocos de linhas de cada paciente para estilização e mesclagem vertical
+  const blocosPacientes: Array<{ startRow: number; endRow: number; indicePaciente: number }> = [];
+
+  if (rows.length === 0) {
+    const emptyRow = new Array(numCols).fill('');
+    emptyRow[0] = 'Nenhum paciente encontrado nesta tabela/subtabela com os filtros aplicados.';
+    aoa.push(emptyRow);
+    merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: numCols - 1 } });
+  } else {
+    rows.forEach((row, pacIdx) => {
+      const prontuarioFmt = `#${row.prontuario || ''}`;
+      const nomeFmt = row.possui_nome_social ? `${row.nome_paciente || ''} (Nome Social)` : (row.nome_paciente || '');
+      const gradePrincipalFmt = `${row.grade_sigla || ''}${row.grade_nome ? ` — ${row.grade_nome}` : ''}${row.grd_seq ? ` (#${row.grd_seq})` : ''}`;
+      const dataPrincipalFmt = formatarDataHora(row.data_consulta);
+      const statusPrincipalFmt = row.status_detalhe || row.status || '';
+
+      if (!isComExamesEPreop) {
+        const rIdx = aoa.length;
+        aoa.push([
+          prontuarioFmt,
+          nomeFmt,
+          gradePrincipalFmt,
+          dataPrincipalFmt,
+          statusPrincipalFmt,
+        ]);
+        blocosPacientes.push({ startRow: rIdx, endRow: rIdx, indicePaciente: pacIdx });
+      } else {
+        const exames: any[] = row.exames_solicitados || [];
+        const preops: any[] = row.consultas_preop || [];
+        const numLinhasPac = Math.max(1, exames.length, preops.length);
+        const startRow = aoa.length;
+        const endRow = startRow + numLinhasPac - 1;
+
+        for (let i = 0; i < numLinhasPac; i++) {
+          const ex = i < exames.length ? exames[i] : null;
+          const cp = i < preops.length ? preops[i] : null;
+
+          aoa.push([
+            // Colunas comuns do paciente (0..4) preenchidas em todas as N linhas para permitir autofiltro e mescladas visualmente
+            prontuarioFmt,
+            nomeFmt,
+            gradePrincipalFmt,
+            dataPrincipalFmt,
+            statusPrincipalFmt,
+            // Colunas de Exames Pré-Op (5..9)
+            ex ? (ex.grupo_nome || '') : '',
+            ex ? (ex.sigla || '') : '',
+            ex ? (ex.nome || '') : '',
+            ex ? formatarData(ex.data) : '',
+            ex ? (ex.status || '') : '',
+            // Colunas de Consultas Pré-Op (10..13)
+            cp ? (cp.sigla || '') : '',
+            cp ? (cp.nome || '') : '',
+            cp ? formatarDataHora(cp.data) : '',
+            cp ? (cp.status_detalhe || cp.status || '') : '',
+          ]);
+        }
+
+        if (numLinhasPac > 1) {
+          // Mescla verticalmente as 5 colunas comuns do paciente (Prontuário, Nome, Grade, Data, Status) nas N linhas
+          for (let colIdx = 0; colIdx <= 4; colIdx++) {
+            merges.push({
+              s: { r: startRow, c: colIdx },
+              e: { r: endRow, c: colIdx }
+            });
+          }
+        }
+
+        blocosPacientes.push({ startRow, endRow, indicePaciente: pacIdx });
+      }
+    });
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges'] = merges;
+
+  // Habilita Autofiltro do Excel na linha de cabeçalho (Linha 2 -> índice r=1)
+  const lastRowIdx = Math.max(1, aoa.length - 1);
+  ws['!autofilter'] = {
+    ref: XLSX.utils.encode_range({
+      s: { r: 1, c: 0 },
+      e: { r: lastRowIdx, c: numCols - 1 }
+    })
+  };
+
+  // Larguras das colunas (com quebra de linha nos cabeçalhos para manter colunas mais compactas)
+  ws['!cols'] = isComExamesEPreop
+    ? [
+        { wch: 13 }, // Prontuário
+        { wch: 32 }, // Nome do Paciente
+        { wch: 22 }, // Grade da Consulta EPO/APA (reduzida + quebra de linha)
+        { wch: 15 }, // Data da Consulta EPO/APA
+        { wch: 15 }, // Status da Consulta EPO/APA (reduzida + quebra de linha)
+        { wch: 16 }, // Grupo do Exame Pré-Op. (reduzida + quebra de linha)
+        { wch: 11 }, // Sigla do Exame Pré-Op. (reduzida + quebra de linha)
+        { wch: 32 }, // Nome do Exame Pré-Op.
+        { wch: 13 }, // Data do Exame Pré-Op.
+        { wch: 13 }, // Status do Exame Pré-Op. (reduzida + quebra de linha)
+        { wch: 12 }, // Sigla da Consulta Pré-Op. (reduzida + quebra de linha)
+        { wch: 28 }, // Nome da Grade Pré-Op.
+        { wch: 15 }, // Data da Consulta Pré-Op.
+        { wch: 14 }, // Status da Consulta Pré-Op. (reduzida + quebra de linha)
+      ]
+    : [
+        { wch: 14 }, // Prontuário
+        { wch: 36 }, // Nome do Paciente
+        { wch: 24 }, // Grade da Consulta EPO/APA (reduzida + quebra de linha)
+        { wch: 16 }, // Data da Consulta EPO/APA
+        { wch: 16 }, // Status da Consulta EPO/APA (reduzida + quebra de linha)
+      ];
+
+  // Altura da Linha 1 (Título / Metadados / Filtros) e da Linha 2 (Cabeçalhos com quebra de linha)
+  ws['!rows'] = [
+    { hpt: 32 },
+    { hpt: 30 },
+  ];
+
+  // Estilização da Linha 1 (Título / Metadados)
+  for (let c = 0; c < numCols; c++) {
+    const addrTitle = XLSX.utils.encode_cell({ r: 0, c });
+    if (ws[addrTitle]) {
+      ws[addrTitle].s = {
+        font: { bold: true, sz: 11, color: { rgb: '0F172A' } },
+        fill: { fgColor: { rgb: 'E2E8F0' } },
+        alignment: { vertical: 'center', horizontal: 'left', wrapText: true },
+        border: {
+          top: { style: 'thin', color: { rgb: '94A3B8' } },
+          bottom: { style: 'medium', color: { rgb: '475569' } },
+          left: { style: 'thin', color: { rgb: '94A3B8' } },
+          right: { style: 'thin', color: { rgb: '94A3B8' } },
+        }
+      };
+    }
+
+    // Estilização da Linha 2 (Cabeçalhos das Colunas)
+    const addrHeader = XLSX.utils.encode_cell({ r: 1, c });
+    if (ws[addrHeader]) {
+      const isColExame = isComExamesEPreop && c >= 5 && c <= 9;
+      const isColPreop = isComExamesEPreop && c >= 10;
+      const headerBg = isColExame ? '0F766E' : (isColPreop ? '3730A3' : '1E3A8A');
+      ws[addrHeader].s = {
+        font: { bold: true, sz: 10, color: { rgb: 'FFFFFF' } },
+        fill: { fgColor: { rgb: headerBg } },
+        alignment: { vertical: 'center', horizontal: 'center', wrapText: true },
+        border: {
+          top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+          bottom: { style: 'medium', color: { rgb: '0F172A' } },
+          left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+          right: { style: 'thin', color: { rgb: 'CBD5E1' } },
+        }
+      };
+    }
+  }
+
+  // Estilização das Linhas de Dados agrupadas por bloco de paciente
+  for (const bloco of blocosPacientes) {
+    const bgPac = bloco.indicePaciente % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
+    for (let r = bloco.startRow; r <= bloco.endRow; r++) {
+      const isBottomOfPac = r === bloco.endRow;
+      for (let c = 0; c < numCols; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!ws[addr]) continue;
+        const isCenterCol = c === 0 || c === 3 || c === 4 || c === 6 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13;
+        ws[addr].s = {
+          font: {
+            sz: 10,
+            bold: c === 0 || c === 1 || c === 6 || c === 9 || c === 10 || c === 13,
+            color: { rgb: '1E293B' }
+          },
+          fill: { fgColor: { rgb: bgPac } },
+          alignment: {
+            vertical: 'center',
+            horizontal: isCenterCol ? 'center' : 'left',
+            wrapText: true
+          },
+          border: {
+            top: { style: 'thin', color: { rgb: 'E2E8F0' } },
+            bottom: {
+              style: isBottomOfPac ? 'medium' : 'thin',
+              color: { rgb: isBottomOfPac ? '94A3B8' : 'E2E8F0' }
+            },
+            left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+            right: { style: 'thin', color: { rgb: 'CBD5E1' } },
+          }
+        };
+      }
+    }
+  }
+
+  return ws;
+};
+
+const exportarTabelaExcel = () => {
+  const infoAba = abaAtualInfo.value;
+  if (!infoAba) return;
+
+  const agora = new Date();
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const dataHoraExportacao = `${pad2(agora.getDate())}/${pad2(agora.getMonth() + 1)}/${agora.getFullYear()} ${pad2(agora.getHours())}:${pad2(agora.getMinutes())}`;
+  const intervaloDados = obterIntervaloDataDadosExportacao();
+  const resumoFiltros = obterResumoFiltrosAplicadosExportacao(abaAtiva.value);
+
+  const wb = XLSX.utils.book_new();
+  const baseRows = listaBaseAbaAtiva.value;
+
+  if (!abaPossuiClassificacoes.value) {
+    // Tabelas sem subtabelas (Tabela 1.1 e Tabela 3.1): 1 aba única
+    const rowsFiltradas = baseRows.filter(r => aplicarFiltrosDaTela(r, abaAtiva.value));
+    const tituloLinha1 = `${infoAba.estagioLabel} — ${infoAba.codigo}: ${infoAba.titulo} | Exportado em: ${dataHoraExportacao} | Intervalo de dados: ${intervaloDados} | Filtro(s) aplicado(s): ${resumoFiltros}`;
+    const ws = criarPlanilhaAbaNavegacao(rowsFiltradas, abaAtiva.value, tituloLinha1);
+    const sheetName = `${infoAba.codigo} - ${infoAba.titulo}`.substring(0, 31);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  } else {
+    // Tabelas com subtabelas (Tabela 1.2, Tabela 2, Tabela 3.2 e Tabela 4):
+    // Exporta 1 aba para a Lista Principal e 1 aba para cada Subtabela/Subdivisão mantendo os filtros aplicados
+    const definicoesAbasPorTabela: Record<string, Array<{
+      nomeAba: string;
+      nomeSubtabelaTitulo: string;
+      filtroSub: { subtabela: string; substatusAcao?: 'PENDENTES' | 'SOLICITADAS' };
+    }>> = {
+      T1_2: [
+        {
+          nomeAba: 'Lista Principal',
+          nomeSubtabelaTitulo: 'Lista Principal',
+          filtroSub: { subtabela: 'PRINCIPAL' }
+        },
+        {
+          nomeAba: 'Reagendar EPO - Pendentes',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 1. Ações Pendentes (Check ainda não dado)',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'PENDENTES' }
+        },
+        {
+          nomeAba: 'Reagendar EPO - Solicitadas',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 2. Ações Solicitadas (Check dado)',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'SOLICITADAS' }
+        },
+        {
+          nomeAba: 'Sem seguimento cirúrgico',
+          nomeSubtabelaTitulo: 'Subtabela: Sem seguimento cirúrgico',
+          filtroSub: { subtabela: 'SEM_SEGUIMENTO' }
+        },
+      ],
+      T2: [
+        {
+          nomeAba: 'Lista Principal',
+          nomeSubtabelaTitulo: 'Lista Principal',
+          filtroSub: { subtabela: 'PRINCIPAL' }
+        },
+        {
+          nomeAba: 'Agendar APA - Pendentes',
+          nomeSubtabelaTitulo: 'Subtabela: Agendar consulta APA — 1. Ações Pendentes (Check ainda não dado)',
+          filtroSub: { subtabela: 'AGENDAR_APA', substatusAcao: 'PENDENTES' }
+        },
+        {
+          nomeAba: 'Agendar APA - Solicitadas',
+          nomeSubtabelaTitulo: 'Subtabela: Agendar consulta APA — 2. Ações Solicitadas (Check dado)',
+          filtroSub: { subtabela: 'AGENDAR_APA', substatusAcao: 'SOLICITADAS' }
+        },
+        {
+          nomeAba: 'Sem seguimento cirúrgico',
+          nomeSubtabelaTitulo: 'Subtabela: Sem seguimento cirúrgico',
+          filtroSub: { subtabela: 'SEM_SEGUIMENTO' }
+        },
+      ],
+      T3_2: [
+        {
+          nomeAba: 'Lista Principal',
+          nomeSubtabelaTitulo: 'Lista Principal',
+          filtroSub: { subtabela: 'PRINCIPAL' }
+        },
+        {
+          nomeAba: 'Reagendar APA - Pendentes',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 1. Ações Pendentes (Check ainda não dado)',
+          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'PENDENTES' }
+        },
+        {
+          nomeAba: 'Reagendar APA - Solicitadas',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 2. Ações Solicitadas (Check dado)',
+          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'SOLICITADAS' }
+        },
+        {
+          nomeAba: 'Sem seguimento cirúrgico',
+          nomeSubtabelaTitulo: 'Subtabela: Sem seguimento cirúrgico',
+          filtroSub: { subtabela: 'SEM_SEGUIMENTO' }
+        },
+      ],
+      T4: [
+        {
+          nomeAba: 'Lista Principal',
+          nomeSubtabelaTitulo: 'Lista Principal',
+          filtroSub: { subtabela: 'PRINCIPAL' }
+        },
+        {
+          nomeAba: 'Pronto no LEC - Pendentes',
+          nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 1. Ações Pendentes (Check ainda não dado)',
+          filtroSub: { subtabela: 'PACIENTE_PRONTO_LEC', substatusAcao: 'PENDENTES' }
+        },
+        {
+          nomeAba: 'Pronto no LEC - Solicitadas',
+          nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 2. Ações Solicitadas / Concluídas (Check dado)',
+          filtroSub: { subtabela: 'PACIENTE_PRONTO_LEC', substatusAcao: 'SOLICITADAS' }
+        },
+        {
+          nomeAba: 'Sem seguimento cirúrgico',
+          nomeSubtabelaTitulo: 'Subtabela: Sem seguimento cirúrgico',
+          filtroSub: { subtabela: 'SEM_SEGUIMENTO' }
+        },
+      ],
+    };
+
+    const abasParaExportar = definicoesAbasPorTabela[abaAtiva.value] || [];
+    for (const defAba of abasParaExportar) {
+      const rowsSubFiltradas = baseRows.filter(r =>
+        aplicarFiltrosDaTela(r, abaAtiva.value, defAba.filtroSub)
+      );
+      const tituloLinha1 = `${infoAba.estagioLabel} — ${infoAba.codigo}: ${infoAba.titulo} | ${defAba.nomeSubtabelaTitulo} | Exportado em: ${dataHoraExportacao} | Intervalo de dados: ${intervaloDados} | Filtro(s) aplicado(s): ${resumoFiltros}`;
+      const ws = criarPlanilhaAbaNavegacao(rowsSubFiltradas, abaAtiva.value, tituloLinha1);
+      XLSX.utils.book_append_sheet(wb, ws, defAba.nomeAba.substring(0, 31));
+    }
+  }
+
+  const codigoArq = infoAba.codigo.replace(/\s+/g, '_').replace(/\./g, '_').toLowerCase();
+  const stampArq = `${agora.getFullYear()}-${pad2(agora.getMonth() + 1)}-${pad2(agora.getDate())}_${pad2(agora.getHours())}h${pad2(agora.getMinutes())}`;
+  XLSX.writeFile(wb, `navegacao_${codigoArq}_${stampArq}.xlsx`);
+  toast.success(`Planilha Excel de ${infoAba.codigo} exportada com sucesso!`);
+};
+
+// =========================================================================
 // Modal de Configuração de Grades e Exames (com Busca no AGHU)
 // =========================================================================
 const modalConfigAberto = ref(false);
 const salvandoConfig = ref(false);
-const abaModalConfig = ref<'EPO' | 'PREOP' | 'APA' | 'POS_APA' | 'EXAMES'>('EPO');
+const abaModalConfig = ref<'EPO' | 'EXAMES' | 'PREOP' | 'APA'>('EPO');
 const abasModalConfig = [
-  { id: 'EPO' as const, titulo: '1. Grades de Enfermagem (EPO)', subtitulo: 'Consultas EPO (Estágios 1 e 2)' },
-  { id: 'EXAMES' as const, titulo: '2. Grupos e Exames Pré-Operatórios', subtitulo: 'Exames monitorados na Tabela 2' },
-  { id: 'PREOP' as const, titulo: '3. Grades de Consultas Pré-Op (RIS/PPC...)', subtitulo: 'Pareceres monitorados na Tabela 2' },
-  { id: 'APA' as const, titulo: '4. Grades da APA (Anestesia)', subtitulo: 'Consultas APA (Estágios 3 e 4)' },
-  { id: 'POS_APA' as const, titulo: '5. Grades de Consultas Solicitadas pela APA', subtitulo: 'Consultas monitoradas na Tabela 4' },
+  {
+    id: 'EPO' as const,
+    titulo: '1. Grades de Enfermagem (EPO)',
+    subtitulo: 'Consultas EPO — Alimenta os Estágios 1 e 2 (Tabelas 1.1, 1.2 e 2)'
+  },
+  {
+    id: 'EXAMES' as const,
+    titulo: '2. Grupos e Exames Pré-Operatórios',
+    subtitulo: 'Exames pré-operatórios — Alimenta os Estágios 2 e 4 (Tabelas 2 e 4)'
+  },
+  {
+    id: 'PREOP' as const,
+    titulo: '3. Grades de Consultas Pré-Operatórias',
+    subtitulo: 'Consultas pré-operatórias — Alimenta os Estágios 2 e 4 (Tabelas 2 e 4)'
+  },
+  {
+    id: 'APA' as const,
+    titulo: '4. Grades da Avaliação Pré-Anestésica (APA)',
+    subtitulo: 'Consultas APA — Alimenta os Estágios 3 e 4 (Tabelas 3.1, 3.2 e 4)'
+  },
 ];
 
 const configEdicao = ref<any>({
@@ -2310,7 +2715,6 @@ const configEdicao = ref<any>({
   grades_epo: [],
   grades_preop: [],
   grades_apa: [],
-  grades_pos_apa: [],
   grupos_exames: []
 });
 
@@ -2325,7 +2729,7 @@ const resultadosExamesAghu = ref<any[]>([]);
 
 const abrirModalConfig = () => {
   const clone = JSON.parse(JSON.stringify(config.value));
-  if (!clone.grades_pos_apa) clone.grades_pos_apa = [];
+  delete clone.grades_pos_apa;
   configEdicao.value = clone;
   termoBuscaGradeAghu.value = '';
   resultadosGradesAghu.value = [];
@@ -2339,7 +2743,6 @@ const listaGradesCategoriaModal = computed(() => {
   if (abaModalConfig.value === 'EPO') return configEdicao.value.grades_epo || [];
   if (abaModalConfig.value === 'PREOP') return configEdicao.value.grades_preop || [];
   if (abaModalConfig.value === 'APA') return configEdicao.value.grades_apa || [];
-  if (abaModalConfig.value === 'POS_APA') return configEdicao.value.grades_pos_apa || [];
   return [];
 });
 
@@ -2420,9 +2823,6 @@ const salvarConfiguracao = async () => {
     gradesSelecionadasFiltro.value = gradesSelecionadasFiltro.value.filter(s => siglasDisponiveisAba.has(s));
     if (filtroGradeConsultaPreop22.value && !gradesPreopAtivas.value.some((g: any) => g.sigla === filtroGradeConsultaPreop22.value)) {
       filtroGradeConsultaPreop22.value = '';
-    }
-    if (filtroGradeConsultaPosApa4.value && !gradesPosApaAtivas.value.some((g: any) => g.sigla === filtroGradeConsultaPosApa4.value)) {
-      filtroGradeConsultaPosApa4.value = '';
     }
     if (filtroGrupoExame22.value) {
       if (filtroGrupoExame22.value.startsWith('EXAME:')) {

@@ -32,10 +32,12 @@
           </span>
         </router-link>
 
-        <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo?.tipo === 'ADMIN'" to="/navegacao" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
+        <router-link v-if="authStore.isAuthenticated && (perfisStore.perfilAtivo?.tipo === 'ADMIN' || perfisStore.perfilAtivo?.tipo === 'GESTAO_LEC')" to="/navegacao" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
           <MapIcon class="h-6 w-6" />
           <span>Navegação</span>
-          <ClockIcon class="h-4 w-4 text-amber-400 animate-pulse ml-auto" title="Aguardando liberação / Em desenvolvimento" />
+          <span v-if="mostrarBadgeNavegacao" class="ml-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+            {{ countAlertasNavegacao }}
+          </span>
         </router-link>
 
         <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo.tipo !== 'NENHUM' && perfisStore.perfilAtivo.tipo !== 'OBSERVADOR' && perfisStore.perfilAtivo.tipo !== 'BLOCO_CIRURGICO'" to="/pacientes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white">
@@ -145,6 +147,7 @@ const authStore = useAuthStore();
 const perfisStore = usePerfisStore();
 
 const countPendentes = ref(0);
+const countAlertasNavegacao = ref(0);
 const countUsuarioSolicitacoesPendentes = ref(0);
 
 const normalizeEsp = (e?: string) => {
@@ -191,9 +194,29 @@ const carregarCountUsuarioSolicitacoes = async () => {
   }
 };
 
+const carregarCountAlertasNavegacao = async () => {
+  if (!authStore.isAuthenticated) return;
+  const pAtivo = perfisStore.perfilAtivo;
+  if (!pAtivo || (pAtivo.tipo !== 'ADMIN' && pAtivo.tipo !== 'GESTAO_LEC')) {
+    countAlertasNavegacao.value = 0;
+    return;
+  }
+  try {
+    const { data } = await api.get('/api/navegacao/alertas/count');
+    countAlertasNavegacao.value = Number(data?.count || 0);
+  } catch (error) {
+    console.error('Erro ao carregar count de alertas da navegação', error);
+  }
+};
+
 const mostrarBadgeSistemaLec = computed(() => {
   const p = perfisStore.perfilAtivo;
   return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countPendentes.value > 0;
+});
+
+const mostrarBadgeNavegacao = computed(() => {
+  const p = perfisStore.perfilAtivo;
+  return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countAlertasNavegacao.value > 0;
 });
 
 const mostrarBadgePerfis = computed(() => {
@@ -204,6 +227,7 @@ const mostrarBadgePerfis = computed(() => {
 // Monitora login, perfil ativo e alterações de rotas para atualizar o count
 watch([() => authStore.isAuthenticated, () => perfisStore.perfilAtivoId, () => route.path], () => {
   carregarCountPendentes();
+  carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
 }, { immediate: true });
 
@@ -212,14 +236,18 @@ let intervalId: any = null;
 onMounted(async () => {
   await perfisStore.fetchPerfis();
   carregarCountPendentes();
+  carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
+  window.addEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
   intervalId = setInterval(() => {
     carregarCountPendentes();
+    carregarCountAlertasNavegacao();
     carregarCountUsuarioSolicitacoes();
   }, 10000);
 });
 
 onUnmounted(() => {
+  window.removeEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
   if (intervalId) clearInterval(intervalId);
 });
 

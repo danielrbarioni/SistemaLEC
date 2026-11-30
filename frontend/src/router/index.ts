@@ -86,7 +86,7 @@ router.beforeEach((to, _from, next: NavigationGuardNext) => {
     }
 
     if (to.path === '/navegacao') {
-      if (perfilTipo !== 'ADMIN') {
+      if (perfilTipo !== 'ADMIN' && perfilTipo !== 'GESTAO_LEC') {
         next({ path: '/interacoes' });
         return;
       }

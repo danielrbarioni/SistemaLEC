@@ -112,6 +112,10 @@ async def listar_pendentes_resumo(
     stmt = select(Solicitacao.especialidade).where(
         Solicitacao.status == "PENDENTE",
         or_(
+            Solicitacao.origem_menu.is_(None),
+            Solicitacao.origem_menu != "Navegação",
+        ),
+        or_(
             Solicitacao.evento_tipo.is_(None),
             Solicitacao.evento_tipo.notin_(["RESPOSTA", "ALTERACAO", "EDICAO", "CANCELAMENTO"])
         )

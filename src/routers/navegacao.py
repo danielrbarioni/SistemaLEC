@@ -53,7 +53,6 @@ DEFAULT_NAVEGACAO_CONFIG: Dict[str, Any] = {
         {"sigla": "ANE", "nome": "ANESTESIOLOGIA", "ativo": True},
         {"sigla": "TAN", "nome": "ANESTESIOLOGIA - TELEMEDICINA", "ativo": True},
     ],
-    "grades_pos_apa": [],
     "grupos_exames": [
         {
             "id": "LAB",
@@ -162,7 +161,7 @@ async def _obter_ou_criar_config(db: AsyncSession) -> Dict[str, Any]:
     if obj and obj.config_json:
         try:
             cfg = json.loads(obj.config_json)
-            cfg.setdefault("grades_pos_apa", [])
+            cfg.pop("grades_pos_apa", None)
             cfg["data_atualizacao"] = obj.data_atualizacao
             cfg["usuario_atualizacao"] = obj.usuario_atualizacao
             return cfg
@@ -189,7 +188,6 @@ class NavegacaoConfigUpdate(BaseModel):
     grades_epo: List[Dict[str, Any]]
     grades_preop: List[Dict[str, Any]]
     grades_apa: List[Dict[str, Any]]
-    grades_pos_apa: List[Dict[str, Any]] = []
     grupos_exames: List[Dict[str, Any]]
 
 
@@ -501,6 +499,33 @@ def _obter_perfil_ativo_usuario(user_info: dict) -> str:
     ).strip()
 
 
+def _verificar_permissao_navegacao(user_info: dict) -> None:
+    from .perfil import get_current_user_role
+    role = get_current_user_role(user_info)
+    groups = user_info.get("groups") or []
+    username = str(user_info.get("username") or user_info.get("sub") or "admin").strip()
+    if role not in ("ADMIN", "GESTAO_LEC") and "GLO-SEC-HCPE-SETISD" not in groups and username.lower() != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas usuários com perfil ADMIN ou GESTÃO LEC possuem permissão para executar ações no menu Navegação.",
+        )
+
+
+@router.get("/alertas/count", response_model=dict)
+async def obter_contagem_alertas_navegacao(
+    db: AsyncSession = Depends(get_app_db_session),
+):
+    """Retorna o total de alertas de ações pendentes (check ainda não dado) nas subtabelas do menu Navegação."""
+    from sqlalchemy import func
+    stmt = select(func.count(NavegacaoClassificacao.id)).where(
+        NavegacaoClassificacao.requer_acao == 1,
+        NavegacaoClassificacao.acao_realizada == 0,
+    )
+    res = await db.execute(stmt)
+    total = int(res.scalar() or 0)
+    return {"count": total}
+
+
 class ClassificarPacientePayload(BaseModel):
     pac_codigo: int
     prontuario: str
@@ -528,6 +553,7 @@ async def classificar_paciente_navegacao(
     db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token),
 ):
+    _verificar_permissao_navegacao(user_info)
     tab = (payload.tabela_origem or "").strip().upper()
     cod_cls = (payload.classificacao or "").strip().upper()
     if tab not in CLASSIFICACOES_POR_TABELA or cod_cls not in CLASSIFICACOES_POR_TABELA[tab]:
@@ -624,6 +650,7 @@ async def ticar_acao_classificacao_navegacao(
     db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token),
 ):
+    _verificar_permissao_navegacao(user_info)
     stmt = select(NavegacaoClassificacao).where(NavegacaoClassificacao.id == payload.id)
     res = await db.execute(stmt)
     obj = res.scalar_one_or_none()
@@ -724,6 +751,7 @@ async def desfazer_classificacao_navegacao(
     db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token),
 ):
+    _verificar_permissao_navegacao(user_info)
     stmt = select(NavegacaoClassificacao).where(NavegacaoClassificacao.id == classificacao_id)
     res = await db.execute(stmt)
     obj = res.scalar_one_or_none()
@@ -845,7 +873,6 @@ async def obter_paineis_navegacao(
     siglas_epo = [g["sigla"].strip().upper() for g in cfg.get("grades_epo", []) if g.get("ativo", True) and g.get("sigla")]
     siglas_preop = [g["sigla"].strip().upper() for g in cfg.get("grades_preop", []) if g.get("ativo", True) and g.get("sigla")]
     siglas_apa = [g["sigla"].strip().upper() for g in cfg.get("grades_apa", []) if g.get("ativo", True) and g.get("sigla")]
-    siglas_pos_apa = [g["sigla"].strip().upper() for g in cfg.get("grades_pos_apa", []) if g.get("ativo", True) and g.get("sigla")]
 
     set_epo = set(siglas_epo)
     set_apa = set(siglas_apa)
@@ -943,6 +970,7 @@ async def obter_paineis_navegacao(
                 apa_por_pac.setdefault(pcod, []).append(item_base)
 
         todos_pacs = set(epo_por_pac.keys()) | set(apa_por_pac.keys())
+        classificacoes_ativas_ids: set = set()
         for pcod in todos_pacs:
             epos = epo_por_pac.get(pcod, [])
             apas = apa_por_pac.get(pcod, [])
@@ -974,14 +1002,17 @@ async def obter_paineis_navegacao(
                 elif item_apa["status"] in ("Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
                     cls_32 = classif_por_pac_tab.get((pcod, "T3_2"))
                     if _classificacao_compativel_com_evento(cls_32, item_apa):
+                        classificacoes_ativas_ids.add(cls_32.id)
                         if cls_32.classificacao == "REALIZADA_SEM_REGISTRO_AGHU":
                             item_apa["status"] = "Realizado"
                             item_apa["status_detalhe"] = "Realizado (sem registro no AGHU)"
                             item_apa["promovido_sem_registro"] = True
                             item_apa["promocao_info"] = _serializar_classificacao(cls_32)
-                            item_apa["consultas_pos_apa"] = []
+                            item_apa["exames_solicitados"] = []
+                            item_apa["consultas_preop"] = []
                             cls_4 = classif_por_pac_tab.get((pcod, "T4"))
                             if _classificacao_compativel_com_evento(cls_4, item_apa):
+                                classificacoes_ativas_ids.add(cls_4.id)
                                 item_apa["subtabela"] = cls_4.classificacao
                                 item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
                             tabela_4.append(item_apa)
@@ -992,9 +1023,11 @@ async def obter_paineis_navegacao(
                     else:
                         tabela_3_2.append(item_apa)
                 elif item_apa["status"] == "Realizado":
-                    item_apa["consultas_pos_apa"] = []
+                    item_apa["exames_solicitados"] = []
+                    item_apa["consultas_preop"] = []
                     cls_4 = classif_por_pac_tab.get((pcod, "T4"))
                     if _classificacao_compativel_com_evento(cls_4, item_apa):
+                        classificacoes_ativas_ids.add(cls_4.id)
                         item_apa["subtabela"] = cls_4.classificacao
                         item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
                     tabela_4.append(item_apa)
@@ -1005,6 +1038,7 @@ async def obter_paineis_navegacao(
                 elif item_epo["status"] in ("Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
                     cls_12 = classif_por_pac_tab.get((pcod, "T1_2"))
                     if _classificacao_compativel_com_evento(cls_12, item_epo):
+                        classificacoes_ativas_ids.add(cls_12.id)
                         if cls_12.classificacao == "REALIZADA_SEM_REGISTRO_AGHU":
                             item_epo["status"] = "Realizado"
                             item_epo["status_detalhe"] = "Realizado (sem registro no AGHU)"
@@ -1014,6 +1048,7 @@ async def obter_paineis_navegacao(
                             item_epo["consultas_preop"] = []
                             cls_2 = classif_por_pac_tab.get((pcod, "T2"))
                             if _classificacao_compativel_com_evento(cls_2, item_epo):
+                                classificacoes_ativas_ids.add(cls_2.id)
                                 item_epo["subtabela"] = cls_2.classificacao
                                 item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
                             tabela_2.append(item_epo)
@@ -1028,13 +1063,39 @@ async def obter_paineis_navegacao(
                     item_epo["consultas_preop"] = []
                     cls_2 = classif_por_pac_tab.get((pcod, "T2"))
                     if _classificacao_compativel_com_evento(cls_2, item_epo):
+                        classificacoes_ativas_ids.add(cls_2.id)
                         item_epo["subtabela"] = cls_2.classificacao
                         item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
                     tabela_2.append(item_epo)
 
-    # Enriquecimento da Tabela 2 (Consulta EPO realizada) com Exames Pré-Op e Consultas Pré-Op (RIS, PPC, RCI, OHR, PPO)
-    if tabela_2:
-        pac_codigos_2 = list({item["pac_codigo"] for item in tabela_2})
+        # Limpeza automática de classificações/pendências que foram superadas por um novo evento no AGHU
+        classificacoes_superadas = [
+            c_obj for (pc, _), c_obj in classif_por_pac_tab.items()
+            if pc in todos_pacs and c_obj.id not in classificacoes_ativas_ids
+        ]
+        if classificacoes_superadas:
+            for c_sup in classificacoes_superadas:
+                if c_sup.requer_acao and not c_sup.acao_realizada:
+                    cod_pront_sup = int(c_sup.prontuario) if str(c_sup.prontuario).strip().isdigit() else 0
+                    stmt_pend = select(Solicitacao).where(
+                        Solicitacao.origem_menu == "Navegação",
+                        Solicitacao.codigo_paciente == cod_pront_sup,
+                        Solicitacao.tipo == f"NAV_{c_sup.classificacao}",
+                        Solicitacao.status == "PENDENTE",
+                    )
+                    res_pend = await db.execute(stmt_pend)
+                    for s_pend in res_pend.scalars().all():
+                        s_pend.status = "CONCLUIDO"
+                await db.delete(c_sup)
+            await db.commit()
+
+    # Enriquecimento da Tabela 2 (Consulta EPO realizada) e da Tabela 4 (APA realizada)
+    # com Exames Pré-Op (grupos_exames) e Consultas Pré-Op (grades_preop).
+    # Regra temporal ("Regras da exibição de exames pré-op. e consultas pré-op."):
+    # - Na Tabela 2: exibe todos os exames e consultas pré-op dentro do intervalo de dados buscados (janela_meses).
+    # - Na Tabela 4: exibe apenas os novos exames e consultas pré-op solicitados/agendados no dia da APA ou após a APA (data >= data_consulta da APA).
+    if tabela_2 or tabela_4:
+        pac_codigos_2_e_4 = list({item["pac_codigo"] for item in (tabela_2 + tabela_4)})
         hoje_date = datetime.now().date()
 
         # 1) Consultas Pré-Operatórias mais recentes por (pac_codigo, grade_sigla)
@@ -1061,7 +1122,7 @@ async def obter_paineis_navegacao(
             """)
             res_preop = await aghu_db.execute(
                 sql_preop,
-                {"pac_codigos": pac_codigos_2, "siglas_preop": siglas_preop, "meses": meses},
+                {"pac_codigos": pac_codigos_2_e_4, "siglas_preop": siglas_preop, "meses": meses},
             )
             for r in res_preop.mappings().all():
                 st_p = _mapear_status_consulta(r["ret_seq"], r["retorno_descricao"], r["dt_consulta"], hoje_date)
@@ -1130,7 +1191,7 @@ async def obter_paineis_navegacao(
             """)
             res_exames = await aghu_db.execute(
                 sql_exames,
-                {"pac_codigos": pac_codigos_2, "siglas_exames": todas_siglas_exames, "meses": meses},
+                {"pac_codigos": pac_codigos_2_e_4, "siglas_exames": todas_siglas_exames, "meses": meses},
             )
             for rx in res_exames.mappings().all():
                 s_ex = str(rx["exame_sigla"] or "").strip().upper()
@@ -1151,60 +1212,28 @@ async def obter_paineis_navegacao(
 
         for item in tabela_2:
             pcod = item["pac_codigo"]
-            ex_list = exames_por_pac.get(pcod, [])
+            ex_list = list(exames_por_pac.get(pcod, []))
             ex_list.sort(key=lambda x: (x["grupo_nome"], x["nome"]))
-            pre_list = preop_por_pac.get(pcod, [])
+            pre_list = list(preop_por_pac.get(pcod, []))
             pre_list.sort(key=lambda x: x["sigla"])
             item["exames_solicitados"] = ex_list
             item["consultas_preop"] = pre_list
 
-    # Enriquecimento da Tabela 4 (APA realizada) com Consultas Solicitadas pela APA (grades_pos_apa)
-    if tabela_4:
-        pac_codigos_4 = list({item["pac_codigo"] for item in tabela_4})
-        hoje_date = datetime.now().date()
-        pos_apa_por_pac: Dict[int, List[Dict[str, Any]]] = {}
-
-        if siglas_pos_apa:
-            sql_pos_apa = text("""
-                SELECT DISTINCT ON (c.pac_codigo, e.sigla)
-                    c.pac_codigo AS pac_codigo,
-                    e.sigla AS grade_sigla,
-                    e.nome_especialidade AS grade_nome,
-                    c.grd_seq AS grd_seq,
-                    c.dt_consulta AS dt_consulta,
-                    c.ret_seq AS ret_seq,
-                    COALESCE(r.descricao, '') AS retorno_descricao
-                FROM agh.aac_consultas c
-                JOIN agh.aac_grade_agendamen_consultas g ON c.grd_seq = g.seq
-                JOIN agh.agh_especialidades e ON g.esp_seq = e.seq
-                LEFT JOIN agh.aac_retornos r ON c.ret_seq = r.seq
-                WHERE c.ind_sit_consulta = 'M'
-                  AND c.pac_codigo = ANY(:pac_codigos)
-                  AND e.sigla = ANY(:siglas_pos_apa)
-                  AND c.dt_consulta >= CURRENT_DATE - (:meses * INTERVAL '1 month')
-                ORDER BY c.pac_codigo, e.sigla, c.dt_consulta DESC
-            """)
-            res_pos_apa = await aghu_db.execute(
-                sql_pos_apa,
-                {"pac_codigos": pac_codigos_4, "siglas_pos_apa": siglas_pos_apa, "meses": meses},
-            )
-            for r in res_pos_apa.mappings().all():
-                st_pa = _mapear_status_consulta(r["ret_seq"], r["retorno_descricao"], r["dt_consulta"], hoje_date)
-                dt_pa = r["dt_consulta"].strftime("%Y-%m-%d %H:%M") if r["dt_consulta"] else ""
-                pos_apa_por_pac.setdefault(int(r["pac_codigo"]), []).append({
-                    "sigla": r["grade_sigla"],
-                    "nome": r["grade_nome"],
-                    "grd_seq": r["grd_seq"],
-                    "data": dt_pa,
-                    "status": st_pa["status"],
-                    "status_detalhe": st_pa["status_detalhe"],
-                })
-
         for item in tabela_4:
             pcod = item["pac_codigo"]
-            pa_list = pos_apa_por_pac.get(pcod, [])
-            pa_list.sort(key=lambda x: x["sigla"])
-            item["consultas_pos_apa"] = pa_list
+            dt_apa_date = (item.get("data_consulta") or "")[:10]
+            ex_list = [
+                ex for ex in exames_por_pac.get(pcod, [])
+                if not dt_apa_date or (ex.get("data") or "")[:10] >= dt_apa_date
+            ]
+            ex_list.sort(key=lambda x: (x["grupo_nome"], x["nome"]))
+            pre_list = [
+                cp for cp in preop_por_pac.get(pcod, [])
+                if not dt_apa_date or (cp.get("data") or "")[:10] >= dt_apa_date
+            ]
+            pre_list.sort(key=lambda x: x["sigla"])
+            item["exames_solicitados"] = ex_list
+            item["consultas_preop"] = pre_list
 
     # Ordenações especificadas para cada tabela:
     # Todas as 6 tabelas (1.1, 1.2, 2, 3.1, 3.2 e 4): da data mais antiga para a mais recente (ASC)
