@@ -89,6 +89,7 @@
                 <option value="NAV_AGENDAR_APA">Agendar consulta APA</option>
                 <option value="NAV_REAGENDAR_APA">Reagendar consulta APA</option>
                 <option value="NAV_PACIENTE_PRONTO_LEC">Paciente pronto no Sistema LEC</option>
+                <option value="NAV_PROCEDIMENTO_JA_REALIZADO">Procedimento já realizado</option>
                 <option value="NAV_SEM_SEGUIMENTO">Sem seguimento cirúrgico</option>
                 <option value="NAV_REALIZADA_SEM_REGISTRO_AGHU">Realizada (sem registro no AGHU)</option>
               </optgroup>
@@ -1403,6 +1404,7 @@ const formatarTipo = (tipo: string) => {
     case 'NAV_AGENDAR_APA': return 'Agendar consulta APA';
     case 'NAV_REAGENDAR_APA': return 'Reagendar consulta APA';
     case 'NAV_PACIENTE_PRONTO_LEC': return 'Paciente pronto no Sistema LEC';
+    case 'NAV_PROCEDIMENTO_JA_REALIZADO': return 'Procedimento já realizado';
     case 'NAV_SEM_SEGUIMENTO': return 'Sem seguimento cirúrgico';
     case 'NAV_REALIZADA_SEM_REGISTRO_AGHU': return 'Realizada (sem registro no AGHU)';
 
@@ -1440,6 +1442,7 @@ const getTipoBadgeClass = (tipo: string) => {
     case 'NAV_AGENDAR_APA':
     case 'NAV_REAGENDAR_APA': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300';
     case 'NAV_PACIENTE_PRONTO_LEC': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-300';
+    case 'NAV_PROCEDIMENTO_JA_REALIZADO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300';
     case 'NAV_SEM_SEGUIMENTO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300';
     case 'NAV_REALIZADA_SEM_REGISTRO_AGHU': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-300';
 

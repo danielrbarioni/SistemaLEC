@@ -372,6 +372,19 @@ def _mapear_status_exame(sit_codigo: str, sit_desc: str) -> Dict[str, str]:
     return {"categoria": "OUTRO", "label": sit_desc.title() if sit_desc else cod, "cor": "cinza"}
 
 
+def _mapear_status_cirurgia(situacao: Optional[str]) -> Dict[str, str]:
+    cod = (situacao or "").strip().upper()
+    mapa = {
+        "RZDA": {"codigo": "RZDA", "label": "Realizada", "cor": "verde"},
+        "AGND": {"codigo": "AGND", "label": "Agendada", "cor": "azul"},
+        "PREP": {"codigo": "PREP", "label": "Em Preparo", "cor": "amarelo"},
+        "CHAM": {"codigo": "CHAM", "label": "Chamada", "cor": "roxo"},
+        "TRAN": {"codigo": "TRAN", "label": "Em Transoperatório", "cor": "teal"},
+        "CANC": {"codigo": "CANC", "label": "Cancelada", "cor": "vermelho"},
+    }
+    return mapa.get(cod, {"codigo": cod or "OUTRO", "label": cod or "Não informado", "cor": "cinza"})
+
+
 CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
     "T1_2": {
         "REAGENDAR_EPO": {
@@ -423,6 +436,11 @@ CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
         "PACIENTE_PRONTO_LEC": {
             "label": "Paciente pronto no Sistema LEC",
             "requer_acao": True,
+            "tipo": "SUBTABELA",
+        },
+        "PROCEDIMENTO_JA_REALIZADO": {
+            "label": "Procedimento já realizado",
+            "requer_acao": False,
             "tipo": "SUBTABELA",
         },
         "SEM_SEGUIMENTO": {
@@ -1010,6 +1028,7 @@ async def obter_paineis_navegacao(
                             item_apa["promocao_info"] = _serializar_classificacao(cls_32)
                             item_apa["exames_solicitados"] = []
                             item_apa["consultas_preop"] = []
+                            item_apa["cirurgias_pos_apa"] = []
                             cls_4 = classif_por_pac_tab.get((pcod, "T4"))
                             if _classificacao_compativel_com_evento(cls_4, item_apa):
                                 classificacoes_ativas_ids.add(cls_4.id)
@@ -1025,6 +1044,7 @@ async def obter_paineis_navegacao(
                 elif item_apa["status"] == "Realizado":
                     item_apa["exames_solicitados"] = []
                     item_apa["consultas_preop"] = []
+                    item_apa["cirurgias_pos_apa"] = []
                     cls_4 = classif_por_pac_tab.get((pcod, "T4"))
                     if _classificacao_compativel_com_evento(cls_4, item_apa):
                         classificacoes_ativas_ids.add(cls_4.id)
@@ -1234,6 +1254,67 @@ async def obter_paineis_navegacao(
             pre_list.sort(key=lambda x: x["sigla"])
             item["exames_solicitados"] = ex_list
             item["consultas_preop"] = pre_list
+
+    # Enriquecimento da Tabela 4 (APA realizada) com Cirurgias registradas no AGHU no dia da APA ou após a APA (data >= dt_apa)
+    if tabela_4:
+        pac_codigos_4 = list({item["pac_codigo"] for item in tabela_4})
+        sql_cirurgias = text("""
+            SELECT DISTINCT ON (c.seq)
+                c.seq AS crg_seq,
+                c.pac_codigo AS pac_codigo,
+                c.data AS data_cirurgia,
+                COALESCE(c.dthr_inicio_cirg, c.dthr_prev_inicio) AS dthr_cirurgia,
+                c.situacao AS situacao,
+                pci.seq AS pci_seq,
+                COALESCE(NULLIF(TRIM(pci.descricao), ''), 'Procedimento não informado') AS pci_descricao
+            FROM agh.mbc_cirurgias c
+            LEFT JOIN agh.mbc_proc_esp_por_cirurgias ppc
+                ON ppc.crg_seq = c.seq AND ppc.situacao = 'A'
+            LEFT JOIN agh.mbc_procedimento_cirurgicos pci
+                ON ppc.epr_pci_seq = pci.seq
+            WHERE c.pac_codigo = ANY(:pac_codigos)
+              AND c.data >= CURRENT_DATE - (:meses * INTERVAL '1 month')
+            ORDER BY
+                c.seq,
+                CASE ppc.ind_resp_proc WHEN 'DESC' THEN 1 WHEN 'NOTA' THEN 2 WHEN 'AGND' THEN 3 ELSE 4 END,
+                CASE ppc.ind_principal WHEN 'S' THEN 1 ELSE 2 END
+        """)
+        res_cirurgias = await aghu_db.execute(
+            sql_cirurgias,
+            {"pac_codigos": pac_codigos_4, "meses": meses},
+        )
+        cirurgias_por_pac: Dict[int, List[Dict[str, Any]]] = {}
+        for rc in res_cirurgias.mappings().all():
+            dt_base = rc["data_cirurgia"]
+            dthr_ref = rc["dthr_cirurgia"]
+            if not dt_base:
+                continue
+            dt_date_str = dt_base.strftime("%Y-%m-%d")
+            if dthr_ref and dthr_ref.strftime("%Y-%m-%d") == dt_date_str:
+                dt_fmt = dthr_ref.strftime("%Y-%m-%d %H:%M")
+            else:
+                dt_fmt = dt_date_str
+            st_c = _mapear_status_cirurgia(rc["situacao"])
+            cirurgias_por_pac.setdefault(int(rc["pac_codigo"]), []).append({
+                "crg_seq": int(rc["crg_seq"]),
+                "data": dt_fmt,
+                "data_iso": dt_date_str,
+                "procedimento_id": int(rc["pci_seq"]) if rc["pci_seq"] is not None else None,
+                "procedimento_nome": rc["pci_descricao"] or "Procedimento não informado",
+                "situacao_codigo": st_c["codigo"],
+                "status": st_c["label"],
+                "cor": st_c["cor"],
+            })
+
+        for item in tabela_4:
+            pcod = item["pac_codigo"]
+            dt_apa_date = (item.get("data_consulta") or "")[:10]
+            crg_list = [
+                c_item for c_item in cirurgias_por_pac.get(pcod, [])
+                if not dt_apa_date or c_item["data_iso"] >= dt_apa_date
+            ]
+            crg_list.sort(key=lambda x: (x["data"] or "", x["crg_seq"]), reverse=True)
+            item["cirurgias_pos_apa"] = crg_list
 
     # Ordenações especificadas para cada tabela:
     # Todas as 6 tabelas (1.1, 1.2, 2, 3.1, 3.2 e 4): da data mais antiga para a mais recente (ASC)

@@ -421,7 +421,10 @@
           Pacientes classificados saem da <strong>Lista Principal</strong> e ficam segregados na subtabela até novo evento no AGHU (ou desfazimento).
         </span>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div
+        class="grid gap-2.5"
+        :class="subtabelasAbaAtual.length === 4 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'"
+      >
         <button
           v-for="sub in subtabelasAbaAtual"
           :key="sub.id"
@@ -704,6 +707,26 @@
             </select>
           </div>
         </div>
+
+        <!-- Filtro Específico da Tabela 4 (Cirurgia pós-APA no AGHU) -->
+        <div v-if="abaAtiva === 'T4'" class="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="form-group sm:col-span-2">
+            <label class="form-label font-semibold text-xs">Cirurgia pós-APA (AGHU — data ≥ data da APA)</label>
+            <select v-model="filtroCirurgiaPosApa4" class="form-control text-xs py-1.5">
+              <option value="">Todas (Com ou sem cirurgia pós-APA)</option>
+              <option value="COM_CIRURGIA">Sim — Com cirurgia registrada a partir da APA (qualquer status)</option>
+              <option value="SEM_CIRURGIA">Não — Sem cirurgia registrada a partir da APA</option>
+              <optgroup label="Sim — Filtrar por Status da Cirurgia no AGHU">
+                <option value="RZDA">Sim — Realizada</option>
+                <option value="AGND">Sim — Agendada</option>
+                <option value="PREP">Sim — Em Preparo</option>
+                <option value="CHAM">Sim — Chamada</option>
+                <option value="TRAN">Sim — Em Transoperatório</option>
+                <option value="CANC">Sim — Cancelada</option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
       </div>
     </Card>
 
@@ -735,40 +758,63 @@
         <p class="text-sm font-semibold text-gray-700">Nenhum paciente encontrado nesta tabela com os filtros atuais.</p>
         <p class="text-xs text-gray-400 mt-1">Experimente ajustar os filtros acima ou ampliar a janela temporal do AGHU.</p>
       </div>
-      <div v-else class="border border-gray-100 rounded-lg overflow-hidden">
+      <div v-else class="border border-gray-100 rounded-lg overflow-x-auto">
         <table class="w-full table-auto divide-y divide-gray-200 text-xs">
           <thead class="bg-gray-50">
             <tr>
-              <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider w-[86px]">
+              <th class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider w-[78px]">
                 Prontuário
               </th>
-              <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider w-[165px]">
+              <th
+                class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider"
+                :class="abaAtiva === 'T4' ? 'w-[140px]' : 'w-[165px]'"
+              >
                 Nome do Paciente
               </th>
-              <th class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider leading-tight w-[122px]">
+              <th
+                class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider leading-tight"
+                :class="abaAtiva === 'T4' ? 'w-[106px]' : 'w-[122px]'"
+              >
                 Grade da<br />{{ isAbaApa ? 'APA' : 'Consulta EPO' }}
               </th>
-              <th class="px-2 py-2.5 text-center font-bold text-gray-600 uppercase tracking-wider leading-tight w-[84px]">
+              <th class="px-2 py-2.5 text-center font-bold text-gray-600 uppercase tracking-wider leading-tight w-[78px]">
                 Data da<br />{{ isAbaApa ? 'APA' : 'Consulta EPO' }}
               </th>
-              <th class="px-2 py-2.5 text-center font-bold text-gray-600 uppercase tracking-wider leading-tight w-[112px]">
+              <th
+                class="px-2 py-2.5 text-center font-bold text-gray-600 uppercase tracking-wider leading-tight"
+                :class="abaAtiva === 'T4' ? 'w-[98px]' : 'w-[112px]'"
+              >
                 Status da<br />{{ isAbaApa ? 'APA' : 'Consulta EPO' }}
               </th>
               <template v-if="abaAtiva === 'T2' || abaAtiva === 'T4'">
-                <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider">
+                <th
+                  class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider"
+                  :class="abaAtiva === 'T4' ? 'min-w-[270px]' : 'min-w-[300px]'"
+                >
                   Exames Pré-Operatórios Solicitados
                   <span v-if="abaAtiva === 'T4'" class="block text-[10px] font-semibold text-emerald-700 normal-case">
                     (Solicitados no dia da APA ou após a APA)
                   </span>
                 </th>
-                <th class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider w-[180px]">
+                <th
+                  class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider"
+                  :class="abaAtiva === 'T4' ? 'w-[155px]' : 'w-[180px]'"
+                >
                   Consultas Pré-Operatórias<br />
                   <span class="text-[10px] font-semibold text-gray-500">({{ siglasPreopTexto }})</span>
                 </th>
               </template>
               <th
+                v-if="abaAtiva === 'T4'"
+                class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider leading-tight w-[185px]"
+              >
+                Cirurgia pós-APA<br />
+                <span class="text-[10px] font-semibold text-gray-500 normal-case">(AGHU · data ≥ APA)</span>
+              </th>
+              <th
                 v-if="abaPossuiClassificacoes"
-                class="px-2.5 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider w-[185px]"
+                class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider"
+                :class="abaAtiva === 'T4' ? 'w-[170px]' : 'w-[185px]'"
               >
                 Classificação / Ação
               </th>
@@ -857,13 +903,16 @@
               <!-- Colunas das Tabelas 2 e 4: Cards de Exames Pré-Op e Consultas Pré-Op -->
               <template v-if="abaAtiva === 'T2' || abaAtiva === 'T4'">
                 <!-- Cards de Exames Pré-Operatórios Solicitados (Padrão: Ver todos) -->
-                <td class="px-2.5 py-2.5 align-top">
+                <td
+                  class="px-2 py-2.5 align-top"
+                  :class="abaAtiva === 'T4' ? 'min-w-[270px]' : 'min-w-[300px]'"
+                >
                   <div v-if="!row.exames_solicitados || row.exames_solicitados.length === 0" class="text-[11px] text-gray-400 italic">
                     {{ abaAtiva === 'T4' ? 'Nenhum exame pré-op solicitado no dia da APA ou após a APA' : 'Nenhum exame pré-op solicitado no período' }}
                   </div>
                   <div v-else class="space-y-1.5">
                     <!-- Resumo de liberação dos exames -->
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
                       <span
                         class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
                         :class="contarExamesLiberados(row.exames_solicitados) === row.exames_solicitados.length
@@ -882,22 +931,22 @@
                       </button>
                     </div>
 
-                    <!-- Grid Compacto de Cards de Exames (exibindo todos por padrão sem cortar informação) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
+                    <!-- Grid Responsivo Automático de Cards de Exames (adapta colunas ao espaço real da célula sem sobrepor texto) -->
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-1.5">
                       <div
                         v-for="ex in obterExamesVisiveis(row)"
                         :key="ex.sigla"
-                        class="px-2 py-1 rounded-md border text-[10px] flex flex-col justify-between shadow-2xs"
+                        class="min-w-0 overflow-hidden px-2 py-1 rounded-md border text-[10px] flex flex-col justify-between shadow-2xs"
                         :class="getCardExameClass(ex.cor)"
                         :title="`${ex.grupo_nome}: ${ex.nome} (${ex.sigla}) - Status: ${ex.status}`"
                       >
-                        <div class="flex items-start justify-between gap-1">
-                          <span class="font-bold leading-tight break-words">{{ ex.nome }}</span>
+                        <div class="flex items-start justify-between gap-1 min-w-0">
+                          <span class="min-w-0 font-bold leading-tight break-words">{{ ex.nome }}</span>
                           <span class="font-mono text-[9px] font-bold px-1 rounded bg-black/5 shrink-0">{{ ex.sigla }}</span>
                         </div>
-                        <div class="flex items-center justify-between gap-1 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
-                          <span class="font-extrabold uppercase leading-none">{{ ex.status }}</span>
-                          <span class="font-mono opacity-90 shrink-0 leading-none">{{ formatarData(ex.data) }}</span>
+                        <div class="flex items-center justify-between flex-wrap gap-x-1.5 gap-y-0.5 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
+                          <span class="font-extrabold uppercase leading-tight break-words">{{ ex.status }}</span>
+                          <span class="font-mono opacity-90 shrink-0 leading-tight">{{ formatarData(ex.data) }}</span>
                         </div>
                       </div>
                     </div>
@@ -905,7 +954,10 @@
                 </td>
 
                 <!-- Cards de Consultas Pré-Operatórias Solicitadas -->
-                <td class="px-2.5 py-2.5 align-top w-[180px] max-w-[195px]">
+                <td
+                  class="px-2 py-2.5 align-top"
+                  :class="abaAtiva === 'T4' ? 'w-[155px] max-w-[170px]' : 'w-[180px] max-w-[195px]'"
+                >
                   <div v-if="!row.consultas_preop || row.consultas_preop.length === 0" class="text-[10.5px] text-gray-400 italic">
                     {{ abaAtiva === 'T4' ? 'Nenhuma consulta pré-op no dia da APA ou após a APA' : 'Nenhuma consulta pré-op registrada' }}
                   </div>
@@ -913,22 +965,61 @@
                     <div
                       v-for="cp in row.consultas_preop"
                       :key="cp.sigla"
-                      class="px-2 py-1 rounded-md border text-[10px] flex flex-col justify-between shadow-2xs"
+                      class="min-w-0 overflow-hidden px-2 py-1 rounded-md border text-[10px] flex flex-col justify-between shadow-2xs"
                       :class="getCardConsultaPreopClass(cp.status)"
                       :title="`${cp.sigla} - ${cp.nome}`"
                     >
-                      <div>
+                      <div class="min-w-0 break-words leading-tight">
                         <span class="font-extrabold">{{ cp.sigla }}</span>
-                        <span class="text-[9.5px] leading-tight break-words opacity-90 ml-1">— {{ cp.nome }}</span>
+                        <span class="text-[9.5px] opacity-90 ml-1">— {{ cp.nome }}</span>
                       </div>
-                      <div class="flex items-center justify-between gap-1 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
-                        <span class="font-extrabold uppercase leading-none">{{ cp.status }}</span>
-                        <span class="font-mono opacity-90 shrink-0 leading-none">{{ formatarDataHora(cp.data) }}</span>
+                      <div class="flex items-center justify-between flex-wrap gap-x-1.5 gap-y-0.5 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
+                        <span class="font-extrabold uppercase leading-tight">{{ cp.status }}</span>
+                        <span class="font-mono opacity-90 shrink-0 leading-tight">{{ formatarDataHora(cp.data) }}</span>
                       </div>
                     </div>
                   </div>
                 </td>
               </template>
+
+              <!-- Coluna exclusiva da Tabela 4: Cirurgia pós-APA no AGHU (data >= data da APA) -->
+              <td v-if="abaAtiva === 'T4'" class="px-2 py-2.5 align-top w-[185px] max-w-[205px]">
+                <div v-if="!row.cirurgias_pos_apa || row.cirurgias_pos_apa.length === 0" class="space-y-1">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                    Não há
+                  </span>
+                  <div class="text-[10px] text-gray-400 italic leading-tight">
+                    Sem cirurgia registrada a partir da APA
+                  </div>
+                </div>
+                <div v-else class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                      Sim ({{ row.cirurgias_pos_apa.length }})
+                    </span>
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <div
+                      v-for="crg in row.cirurgias_pos_apa"
+                      :key="crg.crg_seq"
+                      class="min-w-0 overflow-hidden px-2 py-1 rounded-md border text-[10px] flex flex-col justify-between shadow-2xs"
+                      :class="getCardCirurgiaClass(crg.cor)"
+                      :title="`Cirurgia AGHU #${crg.crg_seq} · Proc. #${crg.procedimento_id ?? '—'} — ${crg.procedimento_nome} · Status: ${crg.status}`"
+                    >
+                      <div class="min-w-0 leading-tight break-words">
+                        <span v-if="crg.procedimento_id !== null && crg.procedimento_id !== undefined" class="font-mono font-extrabold text-[9.5px] mr-1">
+                          #{{ crg.procedimento_id }}
+                        </span>
+                        <span class="font-bold">{{ crg.procedimento_nome }}</span>
+                      </div>
+                      <div class="flex items-center justify-between flex-wrap gap-x-1.5 gap-y-0.5 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
+                        <span class="font-extrabold uppercase leading-tight">{{ crg.status }}</span>
+                        <span class="font-mono opacity-90 shrink-0 leading-tight">{{ formatarDataHora(crg.data) }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </td>
 
               <!-- Coluna de Classificação / Ação nas Tabelas 1.2, 2, 3.2 e 4 -->
               <td v-if="abaPossuiClassificacoes" class="px-2.5 py-2.5 align-top w-[185px] max-w-[200px]">
@@ -1400,6 +1491,9 @@ const filtroSituacaoExames22 = ref('');
 const filtroSituacaoConsultaPreop22 = ref('');
 const filtroGradeConsultaPreop22 = ref('');
 
+// Filtro adicional exclusivo da Tabela 4 (Cirurgia pós-APA no AGHU)
+const filtroCirurgiaPosApa4 = ref('');
+
 // Controle de recolhimento de cards de exames por prontuário (Padrão: todos visíveis = false)
 const examesRecolhidos = ref<Record<string, boolean>>({});
 
@@ -1584,6 +1678,7 @@ const subtabelasAbaAtual = computed(() => {
     return [
       { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 4)', descricao: 'Pacientes com APA realizada aguardando ação', total: countSub('PRINCIPAL'), alertasPendentes: 0 },
       { id: 'PACIENTE_PRONTO_LEC', icone: '🏥', titulo: 'Subtabela: Paciente pronto no Sistema LEC', descricao: 'Sinalizar paciente pronto no Sistema LEC', total: countSub('PACIENTE_PRONTO_LEC'), alertasPendentes: countAlertas('PACIENTE_PRONTO_LEC') },
+      { id: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', titulo: 'Subtabela: Procedimento já realizado', descricao: 'Procedimento cirúrgico já realizado (manual)', total: countSub('PROCEDIMENTO_JA_REALIZADO'), alertasPendentes: 0 },
       { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', total: countSub('SEM_SEGUIMENTO'), alertasPendentes: 0 },
     ];
   }
@@ -1614,6 +1709,7 @@ const opcoesClassificacaoAbaAtual = computed(() => {
   if (abaAtiva.value === 'T4') {
     return [
       { codigo: 'PACIENTE_PRONTO_LEC', icone: '🏥', label: 'Paciente pronto no Sistema LEC', hint: 'Segrega para subtabela da 4 e gera alerta vermelho até ser marcada como concluída', btnClass: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-300' },
+      { codigo: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', label: 'Procedimento já realizado', hint: 'Segrega manualmente o paciente para a subtabela Procedimento já realizado da 4', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para subtabela Sem seguimento cirúrgico da 4', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
     ];
   }
@@ -1900,6 +1996,7 @@ const limparFiltrosTabela = () => {
   filtroSituacaoExames22.value = '';
   filtroSituacaoConsultaPreop22.value = '';
   filtroGradeConsultaPreop22.value = '';
+  filtroCirurgiaPosApa4.value = '';
   paginaAtual.value = 1;
 };
 
@@ -2070,6 +2167,18 @@ const aplicarFiltrosDaTela = (
     }
   }
 
+  // 6. Filtro exclusivo da Tabela 4 (Cirurgia pós-APA no AGHU)
+  if (abaId === 'T4' && filtroCirurgiaPosApa4.value) {
+    const cirurgias: any[] = row.cirurgias_pos_apa || [];
+    if (filtroCirurgiaPosApa4.value === 'COM_CIRURGIA') {
+      if (cirurgias.length === 0) return false;
+    } else if (filtroCirurgiaPosApa4.value === 'SEM_CIRURGIA') {
+      if (cirurgias.length > 0) return false;
+    } else {
+      if (!cirurgias.some(c => c.situacao_codigo === filtroCirurgiaPosApa4.value)) return false;
+    }
+  }
+
   return true;
 };
 
@@ -2105,6 +2214,7 @@ watch([
   filtroSituacaoExames22,
   filtroSituacaoConsultaPreop22,
   filtroGradeConsultaPreop22,
+  filtroCirurgiaPosApa4,
   itensPorPagina
 ], () => {
   paginaAtual.value = 1;
@@ -2167,6 +2277,25 @@ const getCardConsultaPreopClass = (status: string) => {
     case 'Falta do paciente':
     case 'Falta do profissional':
       return 'bg-rose-50/90 border-rose-200 text-rose-950';
+    default:
+      return 'bg-gray-50 border-gray-200 text-gray-800';
+  }
+};
+
+const getCardCirurgiaClass = (cor: string) => {
+  switch (cor) {
+    case 'verde':
+      return 'bg-emerald-50/90 border-emerald-300 text-emerald-950';
+    case 'azul':
+      return 'bg-blue-50/90 border-blue-300 text-blue-950';
+    case 'amarelo':
+      return 'bg-amber-50/90 border-amber-300 text-amber-950';
+    case 'roxo':
+      return 'bg-purple-50/90 border-purple-300 text-purple-950';
+    case 'teal':
+      return 'bg-teal-50/90 border-teal-300 text-teal-950';
+    case 'vermelho':
+      return 'bg-rose-50/90 border-rose-300 text-rose-950';
     default:
       return 'bg-gray-50 border-gray-200 text-gray-800';
   }
@@ -2305,6 +2434,20 @@ const obterResumoFiltrosAplicadosExportacao = (abaId: AbaTabelaId) => {
     }
   }
 
+  if (abaId === 'T4' && filtroCirurgiaPosApa4.value) {
+    const mapCirg: Record<string, string> = {
+      COM_CIRURGIA: 'Sim — Com cirurgia registrada (qualquer status)',
+      SEM_CIRURGIA: 'Não — Sem cirurgia registrada a partir da APA',
+      RZDA: 'Sim — Realizada',
+      AGND: 'Sim — Agendada',
+      PREP: 'Sim — Em Preparo',
+      CHAM: 'Sim — Chamada',
+      TRAN: 'Sim — Em Transoperatório',
+      CANC: 'Sim — Cancelada',
+    };
+    partes.push(`Cirurgia pós-APA (AGHU)="${mapCirg[filtroCirurgiaPosApa4.value] || filtroCirurgiaPosApa4.value}"`);
+  }
+
   return partes.length > 0 ? partes.join(' ; ') : 'Nenhum (Todos os registros)';
 };
 
@@ -2314,6 +2457,7 @@ const criarPlanilhaAbaNavegacao = (
   tituloLinha1: string
 ) => {
   const isComExamesEPreop = abaId === 'T2' || abaId === 'T4';
+  const isComCirurgiasPosApa = abaId === 'T4';
   const isApa = abaId === 'T3_1' || abaId === 'T3_2' || abaId === 'T4';
   const labelConsultaPrincipal = isApa ? 'APA' : 'CONSULTA EPO';
 
@@ -2333,6 +2477,14 @@ const criarPlanilhaAbaNavegacao = (
         'NOME DA GRADE PRÉ-OP.',
         'DATA DA\nCONSULTA PRÉ-OP.',
         'STATUS DA\nCONSULTA PRÉ-OP.',
+        ...(isComCirurgiasPosApa
+          ? [
+              'CIRURGIA\nPÓS-APA?',
+              'DATA DA\nCIRURGIA',
+              'ID / PROCEDIMENTO\nCIRÚRGICO',
+              'STATUS DA\nCIRURGIA',
+            ]
+          : []),
       ]
     : [
         'PRONTUÁRIO',
@@ -2383,13 +2535,19 @@ const criarPlanilhaAbaNavegacao = (
       } else {
         const exames: any[] = row.exames_solicitados || [];
         const preops: any[] = row.consultas_preop || [];
-        const numLinhasPac = Math.max(1, exames.length, preops.length);
+        const cirurgias: any[] = isComCirurgiasPosApa ? (row.cirurgias_pos_apa || []) : [];
+        const numLinhasPac = Math.max(1, exames.length, preops.length, cirurgias.length);
         const startRow = aoa.length;
         const endRow = startRow + numLinhasPac - 1;
+        const haCirurgiaTxt = cirurgias.length > 0 ? 'Sim' : 'Não';
 
         for (let i = 0; i < numLinhasPac; i++) {
           const ex = i < exames.length ? exames[i] : null;
           const cp = i < preops.length ? preops[i] : null;
+          const crg = isComCirurgiasPosApa && i < cirurgias.length ? cirurgias[i] : null;
+          const procCrgFmt = crg
+            ? `${crg.procedimento_id !== null && crg.procedimento_id !== undefined ? `#${crg.procedimento_id} — ` : ''}${crg.procedimento_nome || ''}`
+            : '';
 
           aoa.push([
             // Colunas comuns do paciente (0..4) preenchidas em todas as N linhas para permitir autofiltro e mescladas visualmente
@@ -2409,6 +2567,15 @@ const criarPlanilhaAbaNavegacao = (
             cp ? (cp.nome || '') : '',
             cp ? formatarDataHora(cp.data) : '',
             cp ? (cp.status_detalhe || cp.status || '') : '',
+            // Colunas exclusivas da Tabela 4: Cirurgia pós-APA no AGHU (14..17)
+            ...(isComCirurgiasPosApa
+              ? [
+                  haCirurgiaTxt,
+                  crg ? formatarDataHora(crg.data) : '',
+                  procCrgFmt,
+                  crg ? (crg.status || '') : '',
+                ]
+              : []),
           ]);
         }
 
@@ -2418,6 +2585,13 @@ const criarPlanilhaAbaNavegacao = (
             merges.push({
               s: { r: startRow, c: colIdx },
               e: { r: endRow, c: colIdx }
+            });
+          }
+          // Na Tabela 4, mescla verticalmente também a coluna indicativa "CIRURGIA PÓS-APA?" (Sim/Não)
+          if (isComCirurgiasPosApa) {
+            merges.push({
+              s: { r: startRow, c: 14 },
+              e: { r: endRow, c: 14 }
             });
           }
         }
@@ -2456,6 +2630,14 @@ const criarPlanilhaAbaNavegacao = (
         { wch: 28 }, // Nome da Grade Pré-Op.
         { wch: 15 }, // Data da Consulta Pré-Op.
         { wch: 14 }, // Status da Consulta Pré-Op. (reduzida + quebra de linha)
+        ...(isComCirurgiasPosApa
+          ? [
+              { wch: 12 }, // Cirurgia pós-APA? (Sim/Não)
+              { wch: 15 }, // Data da Cirurgia
+              { wch: 36 }, // ID / Procedimento Cirúrgico
+              { wch: 15 }, // Status da Cirurgia
+            ]
+          : []),
       ]
     : [
         { wch: 14 }, // Prontuário
@@ -2492,8 +2674,9 @@ const criarPlanilhaAbaNavegacao = (
     const addrHeader = XLSX.utils.encode_cell({ r: 1, c });
     if (ws[addrHeader]) {
       const isColExame = isComExamesEPreop && c >= 5 && c <= 9;
-      const isColPreop = isComExamesEPreop && c >= 10;
-      const headerBg = isColExame ? '0F766E' : (isColPreop ? '3730A3' : '1E3A8A');
+      const isColPreop = isComExamesEPreop && c >= 10 && c <= 13;
+      const isColCirurgia = isComCirurgiasPosApa && c >= 14;
+      const headerBg = isColCirurgia ? '065F46' : (isColExame ? '0F766E' : (isColPreop ? '3730A3' : '1E3A8A'));
       ws[addrHeader].s = {
         font: { bold: true, sz: 10, color: { rgb: 'FFFFFF' } },
         fill: { fgColor: { rgb: headerBg } },
@@ -2516,11 +2699,11 @@ const criarPlanilhaAbaNavegacao = (
       for (let c = 0; c < numCols; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
         if (!ws[addr]) continue;
-        const isCenterCol = c === 0 || c === 3 || c === 4 || c === 6 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13;
+        const isCenterCol = c === 0 || c === 3 || c === 4 || c === 6 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13 || c === 14 || c === 15 || c === 17;
         ws[addr].s = {
           font: {
             sz: 10,
-            bold: c === 0 || c === 1 || c === 6 || c === 9 || c === 10 || c === 13,
+            bold: c === 0 || c === 1 || c === 6 || c === 9 || c === 10 || c === 13 || c === 14 || c === 17,
             color: { rgb: '1E293B' }
           },
           fill: { fgColor: { rgb: bgPac } },
@@ -2655,6 +2838,11 @@ const exportarTabelaExcel = () => {
           nomeAba: 'Pronto no LEC - Solicitadas',
           nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 2. Ações Solicitadas / Concluídas (Check dado)',
           filtroSub: { subtabela: 'PACIENTE_PRONTO_LEC', substatusAcao: 'SOLICITADAS' }
+        },
+        {
+          nomeAba: 'Procedimento já realizado',
+          nomeSubtabelaTitulo: 'Subtabela: Procedimento já realizado',
+          filtroSub: { subtabela: 'PROCEDIMENTO_JA_REALIZADO' }
         },
         {
           nomeAba: 'Sem seguimento cirúrgico',
