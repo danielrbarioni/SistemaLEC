@@ -39,7 +39,7 @@
               <option value="">Todas</option>
               <option value="Solicitações LEC">Solicitações LEC</option>
               <option value="Pacientes">Pacientes</option>
-              <option value="Navegação">Navegação</option>
+              <option value="Jornada Pré-operatória">Jornada Pré-operatória</option>
               <option value="Usuários">Usuários</option>
             </select>
           </div>
@@ -84,7 +84,7 @@
                 <option value="STANDBY">Standby de Procedimento</option>
                 <option value="EXCLUIR">Exclusão de Procedimento</option>
               </optgroup>
-              <optgroup label="Menu Navegação">
+              <optgroup label="Menu Jornada Pré-operatória">
                 <option value="NAV_REAGENDAR_EPO">Reagendar consulta EPO</option>
                 <option value="NAV_AGENDAR_APA">Agendar consulta APA</option>
                 <option value="NAV_REAGENDAR_APA">Reagendar consulta APA</option>
@@ -876,7 +876,7 @@ const resumoFiltrosAtivos = computed(() => {
 const isEventoCancelamentoExecucao = (solic: any) => {
   if (!solic) return false;
   if (solic.evento_tipo === 'CANCELAMENTO_EXECUCAO') return true;
-  if ((solic.origem_menu === 'Navegação' || solic.origem_menu === 'Navegacao') && solic.detalhes?.toLowerCase().includes('desfez a classificação')) {
+  if ((solic.origem_menu === 'Navegação' || solic.origem_menu === 'Navegacao' || solic.origem_menu === 'Jornada Pré-operatória') && solic.detalhes?.toLowerCase().includes('desfez a classificação')) {
     return true;
   }
   return false;
@@ -1341,7 +1341,7 @@ const carregarHistorico = async () => {
 const formatarOrigemMenu = (origem?: string) => {
   if (!origem || origem === 'Sistema LEC') return 'Solicitações LEC';
   if (origem === 'Importação Planilha' || origem === 'Pacientes') return 'Pacientes';
-  if (origem === 'Navegação' || origem === 'Navegacao') return 'Navegação';
+  if (origem === 'Navegação' || origem === 'Navegacao' || origem === 'Jornada Pré-operatória') return 'Jornada Pré-operatória';
   if (origem === 'Perfis' || origem === 'Usuários') return 'Usuários';
   return origem;
 };

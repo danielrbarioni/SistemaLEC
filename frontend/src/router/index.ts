@@ -36,7 +36,7 @@ const routes = [
   },
   {
     path: '/navegacao',
-    name: 'Navegação',
+    name: 'Jornada Pré-operatória',
     component: NavegacaoLec,
     meta: { requiresAuth: true },
   },

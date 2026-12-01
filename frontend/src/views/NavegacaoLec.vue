@@ -4,7 +4,7 @@
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
       <div>
         <div class="flex items-center space-x-2.5 flex-wrap">
-          <h1 class="text-xl font-bold text-gray-800">Navegação da Jornada Cirúrgica</h1>
+          <h1 class="text-xl font-bold text-gray-800">Jornada Pré-operatória</h1>
           <span class="px-2.5 py-0.5 bg-teal-100 text-teal-800 text-xs font-bold rounded-full border border-teal-200">
             Leitura Direta AGHU
           </span>
@@ -64,10 +64,10 @@
           <div>
             <h2 class="text-sm font-bold text-gray-800 flex items-center space-x-1.5">
               <span>🔎</span>
-              <span>Localizar Paciente na Jornada Cirúrgica (Busca Global nas 6 Tabelas)</span>
+              <span>Localizar Paciente na Jornada Pré-operatória (Busca Global nas 6 Tabelas)</span>
             </h2>
             <p class="text-xs text-gray-500">
-              Digite o número do prontuário ou nome para verificar se e em qual(is) estágio(s) da navegação o paciente se encontra.
+              Digite o número do prontuário ou nome para verificar se e em qual(is) estágio(s) da jornada pré-operatória o paciente se encontra.
             </p>
           </div>
           <button
@@ -92,7 +92,7 @@
         <!-- Resultados da Busca Global -->
         <div v-if="buscaGlobalProntuario.trim().length >= 2" class="pt-2">
           <div v-if="resultadosBuscaGlobal.length === 0" class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-            Nenhum paciente encontrado com <strong>"{{ buscaGlobalProntuario }}"</strong> nas tabelas da jornada cirúrgica dentro da janela dos últimos {{ janelaMeses }} meses.
+            Nenhum paciente encontrado com <strong>"{{ buscaGlobalProntuario }}"</strong> nas tabelas da jornada pré-operatória dentro da janela dos últimos {{ janelaMeses }} meses.
           </div>
           <div v-else class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
             <div
@@ -1050,7 +1050,7 @@
               ⚙️ Consultas e Exames monitorados
             </h3>
             <p class="text-xs text-gray-500 mt-0.5">
-              Visualize e edite as siglas de grades de consultas e os exames consultados no AGHU para cada etapa da navegação. As alterações refletem automaticamente nas tabelas e nos filtros.
+              Visualize e edite as siglas de grades de consultas e os exames consultados no AGHU para cada etapa da jornada pré-operatória. As alterações refletem automaticamente nas tabelas e nos filtros.
             </p>
           </div>
           <button
@@ -2217,7 +2217,7 @@ const carregarPaineis = async (forceRefresh = false) => {
     tabela4ApaRealizada.value = data.tabela_4_apa_realizada || [];
     window.dispatchEvent(new CustomEvent('navegacao-alertas-updated'));
   } catch (error: any) {
-    toast.error(error.response?.data?.detail || 'Erro ao carregar painéis da Navegação do AGHU.');
+    toast.error(error.response?.data?.detail || 'Erro ao carregar painéis da Jornada Pré-operatória do AGHU.');
   } finally {
     loading.value = false;
   }
@@ -2677,7 +2677,7 @@ const exportarTabelaExcel = () => {
 
   const codigoArq = infoAba.codigo.replace(/\s+/g, '_').replace(/\./g, '_').toLowerCase();
   const stampArq = `${agora.getFullYear()}-${pad2(agora.getMonth() + 1)}-${pad2(agora.getDate())}_${pad2(agora.getHours())}h${pad2(agora.getMinutes())}`;
-  XLSX.writeFile(wb, `navegacao_${codigoArq}_${stampArq}.xlsx`);
+  XLSX.writeFile(wb, `jornada_pre_operatoria_${codigoArq}_${stampArq}.xlsx`);
   toast.success(`Planilha Excel de ${infoAba.codigo} exportada com sucesso!`);
 };
 

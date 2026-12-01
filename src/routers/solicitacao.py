@@ -113,7 +113,7 @@ async def listar_pendentes_resumo(
         Solicitacao.status == "PENDENTE",
         or_(
             Solicitacao.origem_menu.is_(None),
-            Solicitacao.origem_menu != "Navegação",
+            Solicitacao.origem_menu.notin_(["Navegação", "Jornada Pré-operatória"]),
         ),
         or_(
             Solicitacao.evento_tipo.is_(None),

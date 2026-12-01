@@ -32,10 +32,10 @@
           </span>
         </router-link>
 
-        <router-link v-if="authStore.isAuthenticated && (perfisStore.perfilAtivo?.tipo === 'ADMIN' || perfisStore.perfilAtivo?.tipo === 'GESTAO_LEC')" to="/navegacao" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
-          <MapIcon class="h-6 w-6" />
-          <span>Navegação</span>
-          <span v-if="mostrarBadgeNavegacao" class="ml-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+        <router-link v-if="authStore.isAuthenticated && (perfisStore.perfilAtivo?.tipo === 'ADMIN' || perfisStore.perfilAtivo?.tipo === 'GESTAO_LEC')" to="/navegacao" class="flex items-center gap-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
+          <MapIcon class="h-6 w-6 shrink-0" />
+          <span class="flex-1 min-w-0 leading-tight">Jornada Pré-operatória</span>
+          <span v-if="mostrarBadgeNavegacao" class="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 tabular-nums">
             {{ countAlertasNavegacao }}
           </span>
         </router-link>

@@ -211,7 +211,7 @@ async def update_navegacao_config(
     if role not in ("ADMIN", "GESTAO_LEC") and "GLO-SEC-HCPE-SETISD" not in groups and username.lower() != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas usuários ADMIN ou GESTÃO LEC podem editar a configuração de grades e exames da Navegação.",
+            detail="Apenas usuários ADMIN ou GESTÃO LEC podem editar a configuração de grades e exames da Jornada Pré-operatória.",
         )
 
     cfg_dict = payload.model_dump()
@@ -507,7 +507,7 @@ def _verificar_permissao_navegacao(user_info: dict) -> None:
     if role not in ("ADMIN", "GESTAO_LEC") and "GLO-SEC-HCPE-SETISD" not in groups and username.lower() != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas usuários com perfil ADMIN ou GESTÃO LEC possuem permissão para executar ações no menu Navegação.",
+            detail="Apenas usuários com perfil ADMIN ou GESTÃO LEC possuem permissão para executar ações no menu Jornada Pré-operatória.",
         )
 
 
@@ -617,7 +617,7 @@ async def classificar_paciente_navegacao(
     nome_pac_str = (payload.nome_paciente or "").strip() or f"Paciente #{payload.prontuario}"
 
     detalhes_hist = (
-        f"[Navegação · {tab_nome}] Classificação '{meta['label']}' "
+        f"[Jornada Pré-operatória · {tab_nome}] Classificação '{meta['label']}' "
         f"{'registrada com pendência na subtabela' if requer_acao_bool else 'executada diretamente'} "
         f"para o prontuário #{payload.prontuario} ({nome_pac_str}). "
         f"Evento de referência no AGHU: Grade {grade_info} · Data da consulta: {payload.data_consulta_ref or '—'} · "
@@ -627,7 +627,7 @@ async def classificar_paciente_navegacao(
     await registrar_evento_historico(
         db=db,
         tipo=f"NAV_{cod_cls}",
-        origem_menu="Navegação",
+        origem_menu="Jornada Pré-operatória",
         evento_tipo="SOLICITACAO" if requer_acao_bool else "EXECUCAO",
         detalhes=detalhes_hist,
         status="PENDENTE" if requer_acao_bool else "CONCLUIDO",
@@ -677,7 +677,7 @@ async def ticar_acao_classificacao_navegacao(
     stmt_orig = (
         select(Solicitacao)
         .where(
-            Solicitacao.origem_menu == "Navegação",
+            Solicitacao.origem_menu.in_(["Jornada Pré-operatória", "Navegação"]),
             Solicitacao.codigo_paciente == cod_pront_int,
             Solicitacao.tipo == tipo_hist,
             Solicitacao.evento_tipo == "SOLICITACAO",
@@ -705,7 +705,7 @@ async def ticar_acao_classificacao_navegacao(
         await registrar_evento_historico(
             db=db,
             tipo=tipo_hist,
-            origem_menu="Navegação",
+            origem_menu="Jornada Pré-operatória",
             evento_tipo="RESPOSTA",
             detalhes=detalhes_resp,
             status="CONCLUIDO",
@@ -720,13 +720,13 @@ async def ticar_acao_classificacao_navegacao(
         if solic_orig:
             solic_orig.status = "PENDENTE"
         detalhes_reab = (
-            f"[Navegação · {tab_nome}] Desfez a classificação/marcação de '{label_cls}' como {termo_cumprimento} "
+            f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação/marcação de '{label_cls}' como {termo_cumprimento} "
             f"(retornando para Ações Pendentes) para o prontuário #{obj.prontuario} ({nome_pac_str})."
         )
         await registrar_evento_historico(
             db=db,
             tipo=tipo_hist,
-            origem_menu="Navegação",
+            origem_menu="Jornada Pré-operatória",
             evento_tipo="CANCELAMENTO_EXECUCAO",
             detalhes=detalhes_reab,
             status="CANCELADO",
@@ -783,7 +783,7 @@ async def desfazer_classificacao_navegacao(
     stmt_orig = (
         select(Solicitacao)
         .where(
-            Solicitacao.origem_menu == "Navegação",
+            Solicitacao.origem_menu.in_(["Jornada Pré-operatória", "Navegação"]),
             Solicitacao.codigo_paciente == cod_pront_int,
             Solicitacao.tipo == tipo_hist,
         )
@@ -806,13 +806,13 @@ async def desfazer_classificacao_navegacao(
     await registrar_evento_historico(
         db=db,
         tipo=tipo_hist,
-        origem_menu="Navegação",
+        origem_menu="Jornada Pré-operatória",
         evento_tipo="CANCELAMENTO" if is_cancelamento_solicitacao_pendente else "CANCELAMENTO_EXECUCAO",
         detalhes=(
             f"Cancelou a solicitação{id_ref_txt} ({label_cls}): Solicitação pendente '{label_cls}' cancelada na {tab_nome} "
             f"para o prontuário #{pront_str} ({nome_pac_str}), retornando o paciente à Lista Principal."
             if is_cancelamento_solicitacao_pendente
-            else f"[Navegação · {tab_nome}] Desfez a classificação '{label_cls}' do prontuário #{pront_str} ({nome_pac_str}), "
+            else f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação '{label_cls}' do prontuário #{pront_str} ({nome_pac_str}), "
             f"retornando o paciente à Lista Principal e status anterior."
         ),
         status="CANCELADO",
@@ -1078,7 +1078,7 @@ async def obter_paineis_navegacao(
                 if c_sup.requer_acao and not c_sup.acao_realizada:
                     cod_pront_sup = int(c_sup.prontuario) if str(c_sup.prontuario).strip().isdigit() else 0
                     stmt_pend = select(Solicitacao).where(
-                        Solicitacao.origem_menu == "Navegação",
+                        Solicitacao.origem_menu.in_(["Jornada Pré-operatória", "Navegação"]),
                         Solicitacao.codigo_paciente == cod_pront_sup,
                         Solicitacao.tipo == f"NAV_{c_sup.classificacao}",
                         Solicitacao.status == "PENDENTE",
