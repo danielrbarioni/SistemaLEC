@@ -32,17 +32,82 @@
           </span>
         </router-link>
 
+        <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo.tipo !== 'NENHUM' && perfisStore.perfilAtivo.tipo !== 'OBSERVADOR' && perfisStore.perfilAtivo.tipo !== 'BLOCO_CIRURGICO'" to="/pacientes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white">
+          <UsersIcon class="h-6 w-6" />
+          <span>Pacientes LEC</span>
+        </router-link>
+
+        <!-- Menu Expansível: Outras Solicitações (Disponível para ADMIN e GESTAO_LEC) -->
+        <div v-if="authStore.isAuthenticated && (perfisStore.perfilAtivo?.tipo === 'ADMIN' || perfisStore.perfilAtivo?.tipo === 'GESTAO_LEC')" class="space-y-1">
+          <button
+            type="button"
+            @click="outrasSolicitacoesAberto = !outrasSolicitacoesAberto"
+            class="flex items-center gap-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full text-left cursor-pointer"
+            :class="{ 'bg-paper-active-link/60 text-white': route.path.startsWith('/outras-solicitacoes') }"
+          >
+            <ClipboardDocumentListIcon class="h-6 w-6 shrink-0" />
+            <span class="flex-1 min-w-0 leading-tight">Outras Solicitações</span>
+            <span
+              v-if="alertasOutrasSolicitacoes.total > 0"
+              class="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 tabular-nums"
+              title="Total de solicitações pendentes em Outras Solicitações"
+            >
+              {{ alertasOutrasSolicitacoes.total }}
+            </span>
+            <ChevronDownIcon
+              class="h-4 w-4 shrink-0 transition-transform duration-200"
+              :class="{ 'rotate-180': outrasSolicitacoesAberto }"
+            />
+          </button>
+
+          <div v-if="outrasSolicitacoesAberto" class="pl-5 pr-1 space-y-0.5 border-l-2 border-white/20 ml-5">
+            <router-link
+              to="/outras-solicitacoes/urgencia"
+              class="flex items-center gap-2 py-2 px-3 rounded text-sm transition duration-200 hover:bg-paper-active-link hover:text-white w-full"
+            >
+              <span class="flex-1 min-w-0 leading-tight">Urgência</span>
+              <span
+                v-if="alertasOutrasSolicitacoes.URGENCIA > 0"
+                class="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 tabular-nums"
+              >
+                {{ alertasOutrasSolicitacoes.URGENCIA }}
+              </span>
+            </router-link>
+
+            <router-link
+              to="/outras-solicitacoes/internado"
+              class="flex items-center gap-2 py-2 px-3 rounded text-sm transition duration-200 hover:bg-paper-active-link hover:text-white w-full"
+            >
+              <span class="flex-1 min-w-0 leading-tight">Internado</span>
+              <span
+                v-if="alertasOutrasSolicitacoes.INTERNADO > 0"
+                class="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 tabular-nums"
+              >
+                {{ alertasOutrasSolicitacoes.INTERNADO }}
+              </span>
+            </router-link>
+
+            <router-link
+              to="/outras-solicitacoes/substituicao-lec"
+              class="flex items-center gap-2 py-2 px-3 rounded text-sm transition duration-200 hover:bg-paper-active-link hover:text-white w-full"
+            >
+              <span class="flex-1 min-w-0 leading-tight">Substituição LEC</span>
+              <span
+                v-if="alertasOutrasSolicitacoes.SUBSTITUICAO_LEC > 0"
+                class="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 tabular-nums"
+              >
+                {{ alertasOutrasSolicitacoes.SUBSTITUICAO_LEC }}
+              </span>
+            </router-link>
+          </div>
+        </div>
+
         <router-link v-if="authStore.isAuthenticated && (perfisStore.perfilAtivo?.tipo === 'ADMIN' || perfisStore.perfilAtivo?.tipo === 'GESTAO_LEC')" to="/navegacao" class="flex items-center gap-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
           <MapIcon class="h-6 w-6 shrink-0" />
           <span class="flex-1 min-w-0 leading-tight">Jornada Pré-operatória</span>
           <span v-if="mostrarBadgeNavegacao" class="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 tabular-nums">
             {{ countAlertasNavegacao }}
           </span>
-        </router-link>
-
-        <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo.tipo !== 'NENHUM' && perfisStore.perfilAtivo.tipo !== 'OBSERVADOR' && perfisStore.perfilAtivo.tipo !== 'BLOCO_CIRURGICO'" to="/pacientes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white">
-          <UsersIcon class="h-6 w-6" />
-          <span>Pacientes</span>
         </router-link>
 
         <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo.tipo !== 'NENHUM' && perfisStore.perfilAtivo.tipo !== 'OBSERVADOR' && perfisStore.perfilAtivo.tipo !== 'BLOCO_CIRURGICO'" to="/historico" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white">
@@ -128,6 +193,8 @@ import {
   Bars3Icon,
   ArrowRightOnRectangleIcon,
   ComputerDesktopIcon,
+  ClipboardDocumentListIcon,
+  ChevronDownIcon,
   MapIcon,
   ClockIcon,
   UserGroupIcon,
@@ -149,6 +216,13 @@ const perfisStore = usePerfisStore();
 const countPendentes = ref(0);
 const countAlertasNavegacao = ref(0);
 const countUsuarioSolicitacoesPendentes = ref(0);
+const outrasSolicitacoesAberto = ref(route.path.startsWith('/outras-solicitacoes'));
+const alertasOutrasSolicitacoes = ref({
+  total: 0,
+  URGENCIA: 0,
+  INTERNADO: 0,
+  SUBSTITUICAO_LEC: 0,
+});
 
 const normalizeEsp = (e?: string) => {
   if (!e) return '';
@@ -209,6 +283,26 @@ const carregarCountAlertasNavegacao = async () => {
   }
 };
 
+const carregarCountOutrasSolicitacoes = async () => {
+  if (!authStore.isAuthenticated) return;
+  const pAtivo = perfisStore.perfilAtivo;
+  if (!pAtivo || (pAtivo.tipo !== 'ADMIN' && pAtivo.tipo !== 'GESTAO_LEC')) {
+    alertasOutrasSolicitacoes.value = { total: 0, URGENCIA: 0, INTERNADO: 0, SUBSTITUICAO_LEC: 0 };
+    return;
+  }
+  try {
+    const { data } = await api.get('/api/outras-solicitacoes/alertas/count');
+    alertasOutrasSolicitacoes.value = {
+      total: Number(data?.total || 0),
+      URGENCIA: Number(data?.URGENCIA || 0),
+      INTERNADO: Number(data?.INTERNADO || 0),
+      SUBSTITUICAO_LEC: Number(data?.SUBSTITUICAO_LEC || 0),
+    };
+  } catch (error) {
+    console.error('Erro ao carregar count de outras solicitações', error);
+  }
+};
+
 const mostrarBadgeSistemaLec = computed(() => {
   const p = perfisStore.perfilAtivo;
   return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countPendentes.value > 0;
@@ -229,6 +323,10 @@ watch([() => authStore.isAuthenticated, () => perfisStore.perfilAtivoId, () => r
   carregarCountPendentes();
   carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
+  carregarCountOutrasSolicitacoes();
+  if (route.path.startsWith('/outras-solicitacoes')) {
+    outrasSolicitacoesAberto.value = true;
+  }
 }, { immediate: true });
 
 let intervalId: any = null;
@@ -238,16 +336,20 @@ onMounted(async () => {
   carregarCountPendentes();
   carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
+  carregarCountOutrasSolicitacoes();
   window.addEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
+  window.addEventListener('outras-solicitacoes-alertas-updated', carregarCountOutrasSolicitacoes);
   intervalId = setInterval(() => {
     carregarCountPendentes();
     carregarCountAlertasNavegacao();
     carregarCountUsuarioSolicitacoes();
+    carregarCountOutrasSolicitacoes();
   }, 10000);
 });
 
 onUnmounted(() => {
   window.removeEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
+  window.removeEventListener('outras-solicitacoes-alertas-updated', carregarCountOutrasSolicitacoes);
   if (intervalId) clearInterval(intervalId);
 });
 

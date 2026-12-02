@@ -7,6 +7,8 @@ import Login from '../views/Login.vue';
 import Pacientes from '../views/Pacientes.vue';
 import InteracoesLec from '../views/InteracoesLec.vue';
 import NavegacaoLec from '../views/NavegacaoLec.vue';
+import OutrasSolicitacoesInclusao from '../views/OutrasSolicitacoesInclusao.vue';
+import SubstituicaoLec from '../views/SubstituicaoLec.vue';
 import Perfis from '../views/Perfis.vue';
 import Historico from '../views/Historico.vue';
 
@@ -24,7 +26,7 @@ const routes = [
   },
   {
     path: '/pacientes',
-    name: 'Pacientes',
+    name: 'Pacientes LEC',
     component: Pacientes,
     meta: { requiresAuth: true },
   },
@@ -32,6 +34,26 @@ const routes = [
     path: '/interacoes',
     name: 'Solicitações LEC',
     component: InteracoesLec,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/outras-solicitacoes/urgencia',
+    name: 'Outras Solicitações — Urgência',
+    component: OutrasSolicitacoesInclusao,
+    props: { categoria: 'URGENCIA' },
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/outras-solicitacoes/internado',
+    name: 'Outras Solicitações — Internado',
+    component: OutrasSolicitacoesInclusao,
+    props: { categoria: 'INTERNADO' },
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/outras-solicitacoes/substituicao-lec',
+    name: 'Outras Solicitações — Substituição LEC',
+    component: SubstituicaoLec,
     meta: { requiresAuth: true },
   },
   {
@@ -86,6 +108,13 @@ router.beforeEach((to, _from, next: NavigationGuardNext) => {
     }
 
     if (to.path === '/navegacao') {
+      if (perfilTipo !== 'ADMIN' && perfilTipo !== 'GESTAO_LEC') {
+        next({ path: '/interacoes' });
+        return;
+      }
+    }
+
+    if (to.path.startsWith('/outras-solicitacoes')) {
       if (perfilTipo !== 'ADMIN' && perfilTipo !== 'GESTAO_LEC') {
         next({ path: '/interacoes' });
         return;

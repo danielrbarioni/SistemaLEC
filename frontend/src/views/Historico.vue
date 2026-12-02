@@ -38,7 +38,8 @@
             <select id="filtroOrigemMenu" v-model="filtroOrigemMenu" class="form-control text-xs py-1.5">
               <option value="">Todas</option>
               <option value="Solicitações LEC">Solicitações LEC</option>
-              <option value="Pacientes">Pacientes</option>
+              <option value="Pacientes LEC">Pacientes LEC</option>
+              <option value="Outras Solicitações">Outras Solicitações</option>
               <option value="Jornada Pré-operatória">Jornada Pré-operatória</option>
               <option value="Usuários">Usuários</option>
             </select>
@@ -78,11 +79,19 @@
             <label for="filtroAcaoTipo" class="form-label font-semibold text-xs">Ação</label>
             <select id="filtroAcaoTipo" v-model="filtroAcaoTipo" class="form-control text-xs py-1.5">
               <option value="">Todas</option>
-              <optgroup label="Menu Solicitações LEC ou Pacientes">
-                <option value="INSERIR">Inclusão de Procedimento (Menu Solicitações LEC ou Pacientes)</option>
+              <optgroup label="Menu Solicitações LEC ou Pacientes LEC">
+                <option value="INSERIR">Inclusão de Procedimento (Menu Solicitações LEC ou Pacientes LEC)</option>
                 <option value="EDITAR">Edição de Procedimento</option>
                 <option value="STANDBY">Standby de Procedimento</option>
                 <option value="EXCLUIR">Exclusão de Procedimento</option>
+              </optgroup>
+              <optgroup label="Menu Outras Solicitações">
+                <option value="OUTRAS_INCLUSAO_URGENCIA">Inclusão de Urgência</option>
+                <option value="OUTRAS_EXCLUSAO_URGENCIA">Exclusão de Urgência</option>
+                <option value="OUTRAS_INCLUSAO_INTERNADO">Inclusão de Internado</option>
+                <option value="OUTRAS_EXCLUSAO_INTERNADO">Exclusão de Internado</option>
+                <option value="OUTRAS_SUBSTITUICAO_LEC">Substituição LEC</option>
+                <option value="OUTRAS_EXCLUSAO_SUBSTITUICAO_LEC">Exclusão de Substituição LEC</option>
               </optgroup>
               <optgroup label="Menu Jornada Pré-operatória">
                 <option value="NAV_REAGENDAR_EPO">Reagendar consulta EPO</option>
@@ -1341,8 +1350,9 @@ const carregarHistorico = async () => {
 
 const formatarOrigemMenu = (origem?: string) => {
   if (!origem || origem === 'Sistema LEC') return 'Solicitações LEC';
-  if (origem === 'Importação Planilha' || origem === 'Pacientes') return 'Pacientes';
+  if (origem === 'Importação Planilha' || origem === 'Pacientes' || origem === 'Pacientes LEC') return 'Pacientes LEC';
   if (origem === 'Navegação' || origem === 'Navegacao' || origem === 'Jornada Pré-operatória') return 'Jornada Pré-operatória';
+  if (origem === 'Outras Solicitações') return 'Outras Solicitações';
   if (origem === 'Perfis' || origem === 'Usuários') return 'Usuários';
   return origem;
 };
@@ -1399,6 +1409,14 @@ const formatarTipo = (tipo: string) => {
     case 'SOLICITAR_APA':
     case 'APA': return 'Solicitação APA';
     
+    // Ações do menu Outras Solicitações
+    case 'OUTRAS_INCLUSAO_URGENCIA': return 'Inclusão de Urgência';
+    case 'OUTRAS_EXCLUSAO_URGENCIA': return 'Exclusão de Urgência';
+    case 'OUTRAS_INCLUSAO_INTERNADO': return 'Inclusão de Internado';
+    case 'OUTRAS_EXCLUSAO_INTERNADO': return 'Exclusão de Internado';
+    case 'OUTRAS_SUBSTITUICAO_LEC': return 'Substituição LEC';
+    case 'OUTRAS_EXCLUSAO_SUBSTITUICAO_LEC': return 'Exclusão de Substituição LEC';
+
     // Ações do menu Navegação
     case 'NAV_REAGENDAR_EPO': return 'Reagendar consulta EPO';
     case 'NAV_AGENDAR_APA': return 'Agendar consulta APA';
@@ -1437,6 +1455,14 @@ const getTipoBadgeClass = (tipo: string) => {
     case 'SOLICITAR_APA':
     case 'APA': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200';
     
+    // Outras Solicitações
+    case 'OUTRAS_INCLUSAO_URGENCIA': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300';
+    case 'OUTRAS_EXCLUSAO_URGENCIA': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-900 border border-red-300';
+    case 'OUTRAS_INCLUSAO_INTERNADO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-300';
+    case 'OUTRAS_EXCLUSAO_INTERNADO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-900 border border-red-300';
+    case 'OUTRAS_SUBSTITUICAO_LEC': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300';
+    case 'OUTRAS_EXCLUSAO_SUBSTITUICAO_LEC': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-900 border border-red-300';
+
     // Navegação
     case 'NAV_REAGENDAR_EPO':
     case 'NAV_AGENDAR_APA':
