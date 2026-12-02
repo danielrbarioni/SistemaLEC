@@ -1111,9 +1111,8 @@ async def obter_paineis_navegacao(
 
     # Enriquecimento da Tabela 2 (Consulta EPO realizada) e da Tabela 4 (APA realizada)
     # com Exames Pré-Op (grupos_exames) e Consultas Pré-Op (grades_preop).
-    # Regra temporal ("Regras da exibição de exames pré-op. e consultas pré-op."):
-    # - Na Tabela 2: exibe todos os exames e consultas pré-op dentro do intervalo de dados buscados (janela_meses).
-    # - Na Tabela 4: exibe apenas os novos exames e consultas pré-op solicitados/agendados no dia da APA ou após a APA (data >= data_consulta da APA).
+    # Regra temporal:
+    # - Nas Tabelas 2 e 4: exibe todos os exames e consultas pré-op dentro do intervalo de dados buscados (janela_meses).
     if tabela_2 or tabela_4:
         pac_codigos_2_e_4 = list({item["pac_codigo"] for item in (tabela_2 + tabela_4)})
         hoje_date = datetime.now().date()
@@ -1230,27 +1229,11 @@ async def obter_paineis_navegacao(
                     "data": dt_ex,
                 })
 
-        for item in tabela_2:
+        for item in (tabela_2 + tabela_4):
             pcod = item["pac_codigo"]
             ex_list = list(exames_por_pac.get(pcod, []))
             ex_list.sort(key=lambda x: (x["grupo_nome"], x["nome"]))
             pre_list = list(preop_por_pac.get(pcod, []))
-            pre_list.sort(key=lambda x: x["sigla"])
-            item["exames_solicitados"] = ex_list
-            item["consultas_preop"] = pre_list
-
-        for item in tabela_4:
-            pcod = item["pac_codigo"]
-            dt_apa_date = (item.get("data_consulta") or "")[:10]
-            ex_list = [
-                ex for ex in exames_por_pac.get(pcod, [])
-                if not dt_apa_date or (ex.get("data") or "")[:10] >= dt_apa_date
-            ]
-            ex_list.sort(key=lambda x: (x["grupo_nome"], x["nome"]))
-            pre_list = [
-                cp for cp in preop_por_pac.get(pcod, [])
-                if not dt_apa_date or (cp.get("data") or "")[:10] >= dt_apa_date
-            ]
             pre_list.sort(key=lambda x: x["sigla"])
             item["exames_solicitados"] = ex_list
             item["consultas_preop"] = pre_list
@@ -1266,12 +1249,16 @@ async def obter_paineis_navegacao(
                 COALESCE(c.dthr_inicio_cirg, c.dthr_prev_inicio) AS dthr_cirurgia,
                 c.situacao AS situacao,
                 pci.seq AS pci_seq,
-                COALESCE(NULLIF(TRIM(pci.descricao), ''), 'Procedimento não informado') AS pci_descricao
+                COALESCE(NULLIF(TRIM(pci.descricao), ''), 'Procedimento não informado') AS pci_descricao,
+                COALESCE(esp.sigla, '') AS esp_sigla,
+                COALESCE(esp.nome_especialidade, '') AS esp_nome
             FROM agh.mbc_cirurgias c
             LEFT JOIN agh.mbc_proc_esp_por_cirurgias ppc
                 ON ppc.crg_seq = c.seq AND ppc.situacao = 'A'
             LEFT JOIN agh.mbc_procedimento_cirurgicos pci
                 ON ppc.epr_pci_seq = pci.seq
+            LEFT JOIN agh.agh_especialidades esp
+                ON COALESCE(ppc.epr_esp_seq, c.esp_seq) = esp.seq
             WHERE c.pac_codigo = ANY(:pac_codigos)
               AND c.data >= CURRENT_DATE - (:meses * INTERVAL '1 month')
             ORDER BY
@@ -1301,6 +1288,8 @@ async def obter_paineis_navegacao(
                 "data_iso": dt_date_str,
                 "procedimento_id": int(rc["pci_seq"]) if rc["pci_seq"] is not None else None,
                 "procedimento_nome": rc["pci_descricao"] or "Procedimento não informado",
+                "especialidade_sigla": (rc["esp_sigla"] or "").strip(),
+                "especialidade_nome": (rc["esp_nome"] or "").strip(),
                 "situacao_codigo": st_c["codigo"],
                 "status": st_c["label"],
                 "cor": st_c["cor"],

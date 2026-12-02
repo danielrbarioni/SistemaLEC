@@ -792,9 +792,6 @@
                   :class="abaAtiva === 'T4' ? 'min-w-[270px]' : 'min-w-[300px]'"
                 >
                   Exames Pré-Operatórios Solicitados
-                  <span v-if="abaAtiva === 'T4'" class="block text-[10px] font-semibold text-emerald-700 normal-case">
-                    (Solicitados no dia da APA ou após a APA)
-                  </span>
                 </th>
                 <th
                   class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider"
@@ -806,7 +803,7 @@
               </template>
               <th
                 v-if="abaAtiva === 'T4'"
-                class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider leading-tight w-[185px]"
+                class="px-2 py-2.5 text-left font-bold text-gray-600 uppercase tracking-wider leading-tight w-[195px]"
               >
                 Cirurgia pós-APA<br />
                 <span class="text-[10px] font-semibold text-gray-500 normal-case">(AGHU · data ≥ APA)</span>
@@ -908,7 +905,7 @@
                   :class="abaAtiva === 'T4' ? 'min-w-[270px]' : 'min-w-[300px]'"
                 >
                   <div v-if="!row.exames_solicitados || row.exames_solicitados.length === 0" class="text-[11px] text-gray-400 italic">
-                    {{ abaAtiva === 'T4' ? 'Nenhum exame pré-op solicitado no dia da APA ou após a APA' : 'Nenhum exame pré-op solicitado no período' }}
+                    Nenhum exame pré-op solicitado no período
                   </div>
                   <div v-else class="space-y-1.5">
                     <!-- Resumo de liberação dos exames -->
@@ -959,7 +956,7 @@
                   :class="abaAtiva === 'T4' ? 'w-[155px] max-w-[170px]' : 'w-[180px] max-w-[195px]'"
                 >
                   <div v-if="!row.consultas_preop || row.consultas_preop.length === 0" class="text-[10.5px] text-gray-400 italic">
-                    {{ abaAtiva === 'T4' ? 'Nenhuma consulta pré-op no dia da APA ou após a APA' : 'Nenhuma consulta pré-op registrada' }}
+                    Nenhuma consulta pré-op registrada
                   </div>
                   <div v-else class="flex flex-col gap-1">
                     <div
@@ -983,7 +980,7 @@
               </template>
 
               <!-- Coluna exclusiva da Tabela 4: Cirurgia pós-APA no AGHU (data >= data da APA) -->
-              <td v-if="abaAtiva === 'T4'" class="px-2 py-2.5 align-top w-[185px] max-w-[205px]">
+              <td v-if="abaAtiva === 'T4'" class="px-2 py-2.5 align-top w-[195px] max-w-[215px]">
                 <div v-if="!row.cirurgias_pos_apa || row.cirurgias_pos_apa.length === 0" class="space-y-1">
                   <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                     Não há
@@ -1004,13 +1001,27 @@
                       :key="crg.crg_seq"
                       class="min-w-0 overflow-hidden px-2 py-1 rounded-md border text-[10px] flex flex-col justify-between shadow-2xs"
                       :class="getCardCirurgiaClass(crg.cor)"
-                      :title="`Cirurgia AGHU #${crg.crg_seq} · Proc. #${crg.procedimento_id ?? '—'} — ${crg.procedimento_nome} · Status: ${crg.status}`"
+                      :title="`Cirurgia AGHU #${crg.crg_seq} · Proc. #${crg.procedimento_id ?? '—'} — ${crg.procedimento_nome}${crg.especialidade_sigla || crg.especialidade_nome ? ` · Esp.: ${[crg.especialidade_sigla, crg.especialidade_nome].filter(Boolean).join(' — ')}` : ''} · Status: ${crg.status}`"
                     >
                       <div class="min-w-0 leading-tight break-words">
                         <span v-if="crg.procedimento_id !== null && crg.procedimento_id !== undefined" class="font-mono font-extrabold text-[9.5px] mr-1">
                           #{{ crg.procedimento_id }}
                         </span>
                         <span class="font-bold">{{ crg.procedimento_nome }}</span>
+                      </div>
+                      <div
+                        v-if="crg.especialidade_sigla || crg.especialidade_nome"
+                        class="mt-1 flex items-baseline gap-1 flex-wrap text-[9.5px] leading-tight opacity-95"
+                      >
+                        <span
+                          v-if="crg.especialidade_sigla"
+                          class="font-mono font-extrabold px-1 rounded bg-black/10 shrink-0"
+                        >
+                          {{ crg.especialidade_sigla }}
+                        </span>
+                        <span v-if="crg.especialidade_nome" class="min-w-0 font-semibold break-words">
+                          {{ crg.especialidade_nome }}
+                        </span>
                       </div>
                       <div class="flex items-center justify-between flex-wrap gap-x-1.5 gap-y-0.5 mt-1 pt-0.5 border-t border-black/10 text-[9.5px]">
                         <span class="font-extrabold uppercase leading-tight">{{ crg.status }}</span>
@@ -1613,8 +1624,8 @@ const abasTabelas = computed(() => {
       estagioBadgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
       codigo: 'Tabela 4',
       titulo: 'APA realizada',
-      subtitulo: 'Cards de Exames e Consultas Pré-Op solicitados a partir da APA',
-      regraAutomatica: 'Filtro automático: consulta mais recente por (Prontuário + Grade APA) com status Realizado (ou enviada como Realizada sem registro no AGHU), exibindo os cards dos exames e consultas pré-operatórias solicitados no dia da APA ou após a APA · Ordenação: da data mais antiga para a mais recente.',
+      subtitulo: 'Cards de Exames, Consultas Pré-Op e Cirurgia pós-APA',
+      regraAutomatica: 'Filtro automático: consulta mais recente por (Prontuário + Grade APA) com status Realizado (ou enviada como Realizada sem registro no AGHU), exibindo os cards dos exames e consultas pré-operatórias do período selecionado e cirurgias registradas no AGHU a partir da data da APA · Ordenação: da data mais antiga para a mais recente.',
       ordenacaoTexto: 'Data da APA (mais antiga ➔ mais recente)',
       ...r4,
       activeClass: 'bg-emerald-700 border-emerald-700 text-white shadow-sm ring-2 ring-emerald-300',
@@ -2482,6 +2493,7 @@ const criarPlanilhaAbaNavegacao = (
               'CIRURGIA\nPÓS-APA?',
               'DATA DA\nCIRURGIA',
               'ID / PROCEDIMENTO\nCIRÚRGICO',
+              'ESPECIALIDADE\nDA CIRURGIA',
               'STATUS DA\nCIRURGIA',
             ]
           : []),
@@ -2548,6 +2560,9 @@ const criarPlanilhaAbaNavegacao = (
           const procCrgFmt = crg
             ? `${crg.procedimento_id !== null && crg.procedimento_id !== undefined ? `#${crg.procedimento_id} — ` : ''}${crg.procedimento_nome || ''}`
             : '';
+          const espCrgFmt = crg
+            ? [crg.especialidade_sigla, crg.especialidade_nome].filter(Boolean).join(' — ')
+            : '';
 
           aoa.push([
             // Colunas comuns do paciente (0..4) preenchidas em todas as N linhas para permitir autofiltro e mescladas visualmente
@@ -2567,12 +2582,13 @@ const criarPlanilhaAbaNavegacao = (
             cp ? (cp.nome || '') : '',
             cp ? formatarDataHora(cp.data) : '',
             cp ? (cp.status_detalhe || cp.status || '') : '',
-            // Colunas exclusivas da Tabela 4: Cirurgia pós-APA no AGHU (14..17)
+            // Colunas exclusivas da Tabela 4: Cirurgia pós-APA no AGHU (14..18)
             ...(isComCirurgiasPosApa
               ? [
                   haCirurgiaTxt,
                   crg ? formatarDataHora(crg.data) : '',
                   procCrgFmt,
+                  espCrgFmt,
                   crg ? (crg.status || '') : '',
                 ]
               : []),
@@ -2635,6 +2651,7 @@ const criarPlanilhaAbaNavegacao = (
               { wch: 12 }, // Cirurgia pós-APA? (Sim/Não)
               { wch: 15 }, // Data da Cirurgia
               { wch: 36 }, // ID / Procedimento Cirúrgico
+              { wch: 24 }, // Especialidade da Cirurgia
               { wch: 15 }, // Status da Cirurgia
             ]
           : []),
@@ -2699,11 +2716,11 @@ const criarPlanilhaAbaNavegacao = (
       for (let c = 0; c < numCols; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
         if (!ws[addr]) continue;
-        const isCenterCol = c === 0 || c === 3 || c === 4 || c === 6 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13 || c === 14 || c === 15 || c === 17;
+        const isCenterCol = c === 0 || c === 3 || c === 4 || c === 6 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13 || c === 14 || c === 15 || c === 18;
         ws[addr].s = {
           font: {
             sz: 10,
-            bold: c === 0 || c === 1 || c === 6 || c === 9 || c === 10 || c === 13 || c === 14 || c === 17,
+            bold: c === 0 || c === 1 || c === 6 || c === 9 || c === 10 || c === 13 || c === 14 || c === 18,
             color: { rgb: '1E293B' }
           },
           fill: { fgColor: { rgb: bgPac } },
