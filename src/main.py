@@ -89,10 +89,12 @@ async def lifespan(app: FastAPI):
         await app.state.app_db.close_connection()
         print("App SQLite connection pool closed.")
 
+from .version import VERSION, APP_NAME
+
 app = FastAPI(
-    title="Esqueleto de Aplicação Web Full-Stack",
+    title=APP_NAME,
     description="Aplicação Backend monolítica (API REST) em Python/FastAPI, com foco em acesso e agregação de dados heterogêneos.",
-    version="1.0.0",
+    version=VERSION,
     lifespan=lifespan,
 )
 
@@ -110,7 +112,8 @@ app.mount("/assets", StaticFiles(directory="src/static/dist/assets"), name="asse
 app.mount("/static", StaticFiles(directory="src/static/dist"), name="static")
 
 # Placeholder para incluir os roteadores da API
-from .routers import paciente, auth, admin, aih, bpa, material, solicitacao, perfil, usuario, categorizacao_profissional, navegacao, outras_solicitacoes
+from .routers import health, paciente, auth, admin, aih, bpa, material, solicitacao, perfil, usuario, categorizacao_profissional, navegacao, outras_solicitacoes
+app.include_router(health.router)
 app.include_router(paciente.router)
 app.include_router(paciente.especialidade_router)
 app.include_router(auth.router)
