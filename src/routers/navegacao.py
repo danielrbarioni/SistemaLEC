@@ -452,8 +452,84 @@ CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
 }
 
 
+CLASSIFICACOES_REAGENDAMENTO_TRIPLO = {"REAGENDAR_EPO", "REAGENDAR_APA"}
+
+
+def _normalizar_substatus_reagendamento(valor: Optional[str]) -> Optional[str]:
+    txt = str(valor or "").strip().upper()
+    if not txt:
+        return None
+    if txt in ("PENDENTE", "IMEDIATO", "ATUAL", "MOMENTO_ATUAL"):
+        return "IMEDIATO"
+    if txt in ("FUTURO", "SOLICITADO"):
+        return txt
+    return txt
+
+
+def _resolver_substatus_reagendamento(cls_obj: NavegacaoClassificacao) -> Optional[str]:
+    """
+    Resolve o substatus de reagendamento (FUTURO | IMEDIATO | SOLICITADO) para
+    REAGENDAR_EPO e REAGENDAR_APA, mantendo retrocompatibilidade com registros antigos.
+    """
+    if cls_obj.classificacao not in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
+        return None
+    sub = _normalizar_substatus_reagendamento(getattr(cls_obj, "substatus_reagendamento", None))
+    if sub in ("FUTURO", "IMEDIATO", "SOLICITADO"):
+        return sub
+    return "SOLICITADO" if bool(cls_obj.acao_realizada) else "IMEDIATO"
+
+
+def _descrever_local_navegacao(
+    tabela_origem: str,
+    classificacao: Optional[str] = None,
+    substatus_reagendamento: Optional[str] = None,
+    requer_acao: bool = False,
+    acao_realizada: bool = False,
+) -> str:
+    """
+    Retorna a descrição padronizada do local (Tabela › Subtabela › Subdivisão) na Jornada Pré-operatória
+    para exibição exata das transições no menu Histórico (Ver Detalhes).
+    """
+    tab = (tabela_origem or "").strip().upper()
+    tab_nome = NOMES_TABELAS_NAVEGACAO.get(tab, tab)
+    cls_cod = (classificacao or "").strip().upper()
+
+    if not cls_cod or cls_cod == "PRINCIPAL":
+        return f"{tab_nome} › Lista Principal"
+
+    if cls_cod == "REALIZADA_SEM_REGISTRO_AGHU":
+        if tab == "T1_2":
+            return f"{NOMES_TABELAS_NAVEGACAO['T2']} › Lista Principal (Realizada sem registro no AGHU)"
+        if tab == "T3_2":
+            return f"{NOMES_TABELAS_NAVEGACAO['T4']} › Lista Principal (Realizada sem registro no AGHU)"
+
+    meta = CLASSIFICACOES_POR_TABELA.get(tab, {}).get(cls_cod, {})
+    label_sub = meta.get("label") or cls_cod
+
+    if cls_cod in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
+        sub = _normalizar_substatus_reagendamento(substatus_reagendamento)
+        if not sub:
+            sub = "SOLICITADO" if acao_realizada else ("IMEDIATO" if requer_acao else "FUTURO")
+        mapa_sub = {
+            "FUTURO": "1. Reagendamento futuro",
+            "IMEDIATO": "2. Reagendamento imediato",
+            "SOLICITADO": "3. Reagendamento solicitado",
+        }
+        return f"{tab_nome} › Subtabela: {label_sub} › {mapa_sub.get(sub, sub)}"
+
+    if requer_acao or meta.get("requer_acao"):
+        sub_lbl = "2. Ações Solicitadas" if acao_realizada else "1. Ações Pendentes"
+        return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
+
+    return f"{tab_nome} › Subtabela: {label_sub}"
+
+
 def _serializar_classificacao(cls_obj: NavegacaoClassificacao) -> Dict[str, Any]:
     meta = CLASSIFICACOES_POR_TABELA.get(cls_obj.tabela_origem, {}).get(cls_obj.classificacao, {})
+    sub_reag = _resolver_substatus_reagendamento(cls_obj)
+    dt_pendente = getattr(cls_obj, "data_reagendamento_pendente", None)
+    if sub_reag in ("IMEDIATO", "SOLICITADO") and not dt_pendente:
+        dt_pendente = cls_obj.data_classificacao
     return {
         "id": cls_obj.id,
         "pac_codigo": cls_obj.pac_codigo,
@@ -467,6 +543,9 @@ def _serializar_classificacao(cls_obj: NavegacaoClassificacao) -> Dict[str, Any]
         "label": meta.get("label") or cls_obj.classificacao,
         "requer_acao": bool(cls_obj.requer_acao),
         "acao_realizada": bool(cls_obj.acao_realizada),
+        "substatus_reagendamento": sub_reag,
+        "data_reagendamento_pendente": dt_pendente,
+        "especialidade_indicada": getattr(cls_obj, "especialidade_indicada", None) or None,
         "usuario_classificacao": cls_obj.usuario_classificacao,
         "data_classificacao": cls_obj.data_classificacao,
         "usuario_acao": cls_obj.usuario_acao,
@@ -555,12 +634,22 @@ class ClassificarPacientePayload(BaseModel):
     grade_nome_ref: Optional[str] = None
     status_consulta_ref: Optional[str] = None
     classificacao: str
+    modo_reagendamento: Optional[str] = None  # 'FUTURO' | 'IMEDIATO' (apenas para REAGENDAR_EPO / REAGENDAR_APA)
+    especialidade_indicada: Optional[str] = None  # opcional ao enviar para 2. Reagendamento imediato
     perfil_executor: Optional[str] = None
 
 
 class TicarAcaoClassificacaoPayload(BaseModel):
     id: str
     acao_realizada: bool = True
+    nome_paciente: Optional[str] = None
+    perfil_executor: Optional[str] = None
+
+
+class TransicaoClassificacaoPayload(BaseModel):
+    id: str
+    destino: str  # 'PRINCIPAL' | 'FUTURO' | 'IMEDIATO' | 'SEM_SEGUIMENTO'
+    especialidade_indicada: Optional[str] = None  # opcional ao promover FUTURO -> IMEDIATO
     nome_paciente: Optional[str] = None
     perfil_executor: Optional[str] = None
 
@@ -586,9 +675,43 @@ async def classificar_paciente_navegacao(
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cls_id = f"{int(payload.pac_codigo)}:{tab}"
 
+    sub_reag: Optional[str] = None
+    dt_pendente: Optional[str] = None
+    esp_indicada: Optional[str] = None
+    requer_acao_bool = bool(meta.get("requer_acao"))
+
+    if cod_cls in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
+        modo = _normalizar_substatus_reagendamento(payload.modo_reagendamento) or "IMEDIATO"
+        if modo not in ("FUTURO", "IMEDIATO"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ao classificar da Lista Principal, escolha apenas '1. Reagendamento futuro' (FUTURO) ou '2. Reagendamento imediato' (IMEDIATO).",
+            )
+        sub_reag = modo
+        if modo == "FUTURO":
+            requer_acao_bool = False
+            dt_pendente = None
+            esp_indicada = None
+        else:
+            requer_acao_bool = True
+            dt_pendente = now_str
+            esp_indicada = (payload.especialidade_indicada or "").strip() or None
+
     stmt = select(NavegacaoClassificacao).where(NavegacaoClassificacao.id == cls_id)
     res = await db.execute(stmt)
     obj = res.scalar_one_or_none()
+
+    local_origem = (
+        _descrever_local_navegacao(
+            obj.tabela_origem,
+            obj.classificacao,
+            _resolver_substatus_reagendamento(obj),
+            bool(obj.requer_acao),
+            bool(obj.acao_realizada),
+        )
+        if obj
+        else _descrever_local_navegacao(tab, "PRINCIPAL")
+    )
 
     if obj:
         obj.prontuario = str(payload.prontuario).strip()
@@ -597,8 +720,11 @@ async def classificar_paciente_navegacao(
         obj.grade_sigla_ref = payload.grade_sigla_ref
         obj.status_consulta_ref = payload.status_consulta_ref
         obj.classificacao = cod_cls
-        obj.requer_acao = 1 if meta.get("requer_acao") else 0
+        obj.requer_acao = 1 if requer_acao_bool else 0
         obj.acao_realizada = 0
+        obj.substatus_reagendamento = sub_reag
+        obj.data_reagendamento_pendente = dt_pendente
+        obj.especialidade_indicada = esp_indicada
         obj.usuario_classificacao = username
         obj.data_classificacao = now_str
         obj.usuario_acao = None
@@ -614,8 +740,11 @@ async def classificar_paciente_navegacao(
             grade_sigla_ref=payload.grade_sigla_ref,
             status_consulta_ref=payload.status_consulta_ref,
             classificacao=cod_cls,
-            requer_acao=1 if meta.get("requer_acao") else 0,
+            requer_acao=1 if requer_acao_bool else 0,
             acao_realizada=0,
+            substatus_reagendamento=sub_reag,
+            data_reagendamento_pendente=dt_pendente,
+            especialidade_indicada=esp_indicada,
             usuario_classificacao=username,
             data_classificacao=now_str,
             usuario_acao=None,
@@ -623,21 +752,19 @@ async def classificar_paciente_navegacao(
         )
         db.add(obj)
 
-    # Registro no Histórico de Ações (Menu: Navegação)
-    # - Se requer_acao == True (ex.: Reagendar consulta EPO, Agendar consulta APA, Reagendar consulta APA, Paciente pronto no Sistema LEC):
-    #   Tipo de Evento = SOLICITACAO, Status = PENDENTE
-    # - Se requer_acao == False (ex.: Sem seguimento cirúrgico, Realizada (sem registro no AGHU)):
-    #   Tipo de Evento = EXECUCAO, Status = CONCLUIDO
-    requer_acao_bool = bool(meta.get("requer_acao"))
+    local_destino = _descrever_local_navegacao(tab, cod_cls, sub_reag, requer_acao_bool, False)
     tab_nome = NOMES_TABELAS_NAVEGACAO.get(tab, tab)
     grade_info = f"{payload.grade_sigla_ref or '—'}" + (f" ({payload.grade_nome_ref})" if payload.grade_nome_ref else "")
     cod_pront_int = int(payload.prontuario) if str(payload.prontuario).strip().isdigit() else 0
     nome_pac_str = (payload.nome_paciente or "").strip() or f"Paciente #{payload.prontuario}"
+    esp_ind_txt = f"\nEspecialidade cirúrgica indicada: {esp_indicada}." if esp_indicada else ""
 
     detalhes_hist = (
         f"[Jornada Pré-operatória · {tab_nome}] Classificação '{meta['label']}' "
-        f"{'registrada com pendência na subtabela' if requer_acao_bool else 'executada diretamente'} "
-        f"para o prontuário #{payload.prontuario} ({nome_pac_str}). "
+        f"{'registrada com pendência (alerta ativo)' if requer_acao_bool else 'executada diretamente'} "
+        f"para o prontuário #{payload.prontuario} ({nome_pac_str}).\n"
+        f"Transição: {local_origem} ➔ {local_destino}"
+        f"{esp_ind_txt}\n"
         f"Evento de referência no AGHU: Grade {grade_info} · Data da consulta: {payload.data_consulta_ref or '—'} · "
         f"Status no AGHU: {payload.status_consulta_ref or '—'}."
     )
@@ -649,7 +776,7 @@ async def classificar_paciente_navegacao(
         evento_tipo="SOLICITACAO" if requer_acao_bool else "EXECUCAO",
         detalhes=detalhes_hist,
         status="PENDENTE" if requer_acao_bool else "CONCLUIDO",
-        especialidade=payload.grade_nome_ref or payload.grade_sigla_ref or "—",
+        especialidade=esp_indicada or payload.grade_nome_ref or payload.grade_sigla_ref or "—",
         procedimento=f"{tab_nome} · Consulta {payload.data_consulta_ref or ''}".strip(),
         codigo_paciente=cod_pront_int,
         nome_paciente=nome_pac_str,
@@ -660,6 +787,271 @@ async def classificar_paciente_navegacao(
     await db.commit()
     invalidate_navegacao_cache()
     return _serializar_classificacao(obj)
+
+
+@router.post("/classificacao/transicao", response_model=dict)
+async def transicionar_classificacao_navegacao(
+    payload: TransicaoClassificacaoPayload,
+    db: AsyncSession = Depends(get_app_db_session),
+    user_info: dict = Depends(auth_handler.decode_token),
+):
+    """
+    Executa transições direcionadas nas subtabelas Reagendar consulta EPO (T1_2) e Reagendar consulta APA (T3_2):
+    - De 1. Reagendamento futuro: -> IMEDIATO (com especialidade opcional), PRINCIPAL ou SEM_SEGUIMENTO
+    - De 2. Reagendamento imediato: -> PRINCIPAL, FUTURO ou SEM_SEGUIMENTO
+    - De 3. Reagendamento solicitado: -> PRINCIPAL, FUTURO, IMEDIATO ou SEM_SEGUIMENTO
+    """
+    _verificar_permissao_navegacao(user_info)
+    stmt = select(NavegacaoClassificacao).where(NavegacaoClassificacao.id == payload.id)
+    res = await db.execute(stmt)
+    obj = res.scalar_one_or_none()
+    if not obj:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Classificação não encontrada.")
+
+    if obj.classificacao not in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Transições direcionadas aplicam-se apenas às subtabelas Reagendar consulta EPO e Reagendar consulta APA.",
+        )
+
+    sub_atual = _resolver_substatus_reagendamento(obj) or "IMEDIATO"
+    destino_raw = (payload.destino or "").strip().upper()
+    if destino_raw in ("PENDENTE", "ATUAL", "MOMENTO_ATUAL"):
+        destino = "IMEDIATO"
+    else:
+        destino = destino_raw
+
+    destinos_permitidos = {
+        "FUTURO": {"IMEDIATO", "PRINCIPAL", "SEM_SEGUIMENTO"},
+        "IMEDIATO": {"PRINCIPAL", "FUTURO", "SEM_SEGUIMENTO"},
+        "SOLICITADO": {"PRINCIPAL", "FUTURO", "IMEDIATO", "SEM_SEGUIMENTO"},
+    }
+    if destino not in destinos_permitidos.get(sub_atual, set()):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Transição inválida de '{sub_atual}' para '{destino}'.",
+        )
+
+    username = str(user_info.get("username") or user_info.get("sub") or "admin").strip()
+    perfil_exec = (payload.perfil_executor or "").strip() or _obter_perfil_ativo_usuario(user_info)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    tab_orig = obj.tabela_origem
+    cls_orig = obj.classificacao
+    pront_str = obj.prontuario
+    dt_ref = obj.data_consulta_ref
+    grade_ref = obj.grade_sigla_ref
+    tab_nome = NOMES_TABELAS_NAVEGACAO.get(tab_orig, tab_orig)
+    meta_orig = CLASSIFICACOES_POR_TABELA.get(tab_orig, {}).get(cls_orig, {})
+    label_orig = meta_orig.get("label") or cls_orig
+    cod_pront_int = int(pront_str) if str(pront_str).strip().isdigit() else 0
+    tipo_hist_orig = f"NAV_{cls_orig}"
+
+    local_origem = _descrever_local_navegacao(tab_orig, cls_orig, sub_atual, bool(obj.requer_acao), bool(obj.acao_realizada))
+
+    # Localiza solicitação original mais recente no Histórico para sincronizar status se necessário
+    stmt_orig = (
+        select(Solicitacao)
+        .where(
+            Solicitacao.origem_menu.in_(["Jornada Pré-operatória", "Navegação"]),
+            Solicitacao.codigo_paciente == cod_pront_int,
+            Solicitacao.tipo == tipo_hist_orig,
+            Solicitacao.evento_tipo == "SOLICITACAO",
+        )
+        .order_by(Solicitacao.data_criacao.desc())
+    )
+    res_orig = await db.execute(stmt_orig)
+    solic_orig = res_orig.scalars().first()
+    nome_pac_str = (payload.nome_paciente or "").strip() or (solic_orig.nome_paciente if solic_orig else f"Paciente #{pront_str}")
+    esp_str = (solic_orig.especialidade if solic_orig else grade_ref) or "—"
+    proc_str = (solic_orig.procedimento if solic_orig else f"{tab_nome} · Consulta {dt_ref or ''}") or "—"
+    id_ref_txt = f" #{solic_orig.id}" if solic_orig else ""
+
+    if destino == "IMEDIATO":
+        if sub_atual == "FUTURO":
+            esp_ind = (payload.especialidade_indicada or "").strip() or None
+            obj.substatus_reagendamento = "IMEDIATO"
+            obj.requer_acao = 1
+            obj.acao_realizada = 0
+            obj.data_reagendamento_pendente = now_str
+            obj.especialidade_indicada = esp_ind
+            obj.usuario_acao = None
+            obj.data_acao = None
+            local_destino = _descrever_local_navegacao(tab_orig, cls_orig, "IMEDIATO", True, False)
+            esp_ind_txt = f"\nEspecialidade cirúrgica indicada: {esp_ind}." if esp_ind else ""
+            detalhes_hist = (
+                f"[Jornada Pré-operatória · {tab_nome}] Solicitou '{label_orig}' imediato (gerando alerta pendente) "
+                f"para o prontuário #{pront_str} ({nome_pac_str}).\n"
+                f"Transição: {local_origem} ➔ {local_destino}"
+                f"{esp_ind_txt}"
+            )
+            await registrar_evento_historico(
+                db=db,
+                tipo=tipo_hist_orig,
+                origem_menu="Jornada Pré-operatória",
+                evento_tipo="SOLICITACAO",
+                detalhes=detalhes_hist,
+                status="PENDENTE",
+                especialidade=esp_ind or esp_str,
+                procedimento=proc_str,
+                codigo_paciente=cod_pront_int,
+                nome_paciente=nome_pac_str,
+                perfil_executor=perfil_exec,
+                usuario=username,
+            )
+        else:
+            # Desfazer de SOLICITADO -> IMEDIATO (preserva data_reagendamento_pendente e especialidade_indicada originais)
+            obj.substatus_reagendamento = "IMEDIATO"
+            obj.requer_acao = 1
+            obj.acao_realizada = 0
+            if not obj.data_reagendamento_pendente:
+                obj.data_reagendamento_pendente = obj.data_classificacao or now_str
+            obj.usuario_acao = None
+            obj.data_acao = None
+            if solic_orig:
+                solic_orig.status = "PENDENTE"
+            local_destino = _descrever_local_navegacao(tab_orig, cls_orig, "IMEDIATO", True, False)
+            esp_ind_preserv = obj.especialidade_indicada
+            esp_ind_txt = f"\nEspecialidade cirúrgica indicada: {esp_ind_preserv}." if esp_ind_preserv else ""
+            detalhes_hist = (
+                f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação/marcação de '{label_orig}' como solicitada "
+                f"para o prontuário #{pront_str} ({nome_pac_str}).\n"
+                f"Transição: {local_origem} ➔ {local_destino}"
+                f"{esp_ind_txt}"
+            )
+            await registrar_evento_historico(
+                db=db,
+                tipo=tipo_hist_orig,
+                origem_menu="Jornada Pré-operatória",
+                evento_tipo="CANCELAMENTO_EXECUCAO",
+                detalhes=detalhes_hist,
+                status="CANCELADO",
+                especialidade=esp_ind_preserv or esp_str,
+                procedimento=proc_str,
+                codigo_paciente=cod_pront_int,
+                nome_paciente=nome_pac_str,
+                perfil_executor=perfil_exec,
+                usuario=username,
+            )
+
+        await db.commit()
+        invalidate_navegacao_cache()
+        return {"ok": True, "destino": destino, "classificacao": _serializar_classificacao(obj)}
+
+    if destino == "FUTURO":
+        vinha_de_imediato = sub_atual == "IMEDIATO"
+        if vinha_de_imediato and solic_orig and solic_orig.status == "PENDENTE":
+            solic_orig.status = "CANCELADO"
+
+        obj.substatus_reagendamento = "FUTURO"
+        obj.requer_acao = 0
+        obj.acao_realizada = 0
+        obj.data_reagendamento_pendente = None
+        obj.especialidade_indicada = None
+        obj.usuario_acao = None
+        obj.data_acao = None
+        local_destino = _descrever_local_navegacao(tab_orig, cls_orig, "FUTURO", False, False)
+
+        detalhes_hist = (
+            f"Cancelou a solicitação{id_ref_txt} ({label_orig}): Reagendamento imediato cancelado na {tab_nome} "
+            f"para o prontuário #{pront_str} ({nome_pac_str}), retornando para Reagendamento futuro.\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
+            if vinha_de_imediato
+            else f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação/marcação de '{label_orig}' do prontuário #{pront_str} ({nome_pac_str}), "
+            f"retornando para Reagendamento futuro.\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
+        )
+        await registrar_evento_historico(
+            db=db,
+            tipo=tipo_hist_orig,
+            origem_menu="Jornada Pré-operatória",
+            evento_tipo="CANCELAMENTO" if vinha_de_imediato else "CANCELAMENTO_EXECUCAO",
+            detalhes=detalhes_hist,
+            status="CANCELADO",
+            especialidade=esp_str,
+            procedimento=proc_str,
+            codigo_paciente=cod_pront_int,
+            nome_paciente=nome_pac_str,
+            perfil_executor=perfil_exec,
+            usuario=username,
+        )
+        await db.commit()
+        invalidate_navegacao_cache()
+        return {"ok": True, "destino": destino, "classificacao": _serializar_classificacao(obj)}
+
+    if destino == "SEM_SEGUIMENTO":
+        if sub_atual == "IMEDIATO" and solic_orig and solic_orig.status == "PENDENTE":
+            solic_orig.status = "CANCELADO"
+
+        obj.classificacao = "SEM_SEGUIMENTO"
+        obj.substatus_reagendamento = None
+        obj.requer_acao = 0
+        obj.acao_realizada = 0
+        obj.data_reagendamento_pendente = None
+        obj.especialidade_indicada = None
+        obj.usuario_classificacao = username
+        obj.data_classificacao = now_str
+        obj.usuario_acao = None
+        obj.data_acao = None
+        local_destino = _descrever_local_navegacao(tab_orig, "SEM_SEGUIMENTO", None, False, False)
+
+        acao_txt = "Desfez o reagendamento solicitado e classificou" if sub_atual == "SOLICITADO" else "Cancelou o reagendamento e classificou"
+        detalhes_hist = (
+            f"[Jornada Pré-operatória · {tab_nome}] {acao_txt} o prontuário #{pront_str} ({nome_pac_str}) "
+            f"como 'Sem seguimento cirúrgico'.\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
+        )
+        await registrar_evento_historico(
+            db=db,
+            tipo="NAV_SEM_SEGUIMENTO",
+            origem_menu="Jornada Pré-operatória",
+            evento_tipo="EXECUCAO",
+            detalhes=detalhes_hist,
+            status="CONCLUIDO",
+            especialidade=esp_str,
+            procedimento=proc_str,
+            codigo_paciente=cod_pront_int,
+            nome_paciente=nome_pac_str,
+            perfil_executor=perfil_exec,
+            usuario=username,
+        )
+        await db.commit()
+        invalidate_navegacao_cache()
+        return {"ok": True, "destino": destino, "classificacao": _serializar_classificacao(obj)}
+
+    # destino == "PRINCIPAL"
+    vinha_de_imediato = sub_atual == "IMEDIATO"
+    if vinha_de_imediato and solic_orig and solic_orig.status == "PENDENTE":
+        solic_orig.status = "CANCELADO"
+
+    local_destino = _descrever_local_navegacao(tab_orig, "PRINCIPAL")
+    detalhes_hist = (
+        f"Cancelou a solicitação{id_ref_txt} ({label_orig}): Solicitação imediata '{label_orig}' cancelada na {tab_nome} "
+        f"para o prontuário #{pront_str} ({nome_pac_str}), retornando o paciente à Lista Principal.\n"
+        f"Transição: {local_origem} ➔ {local_destino}"
+        if vinha_de_imediato
+        else f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação '{label_orig}' do prontuário #{pront_str} ({nome_pac_str}), "
+        f"retornando o paciente à Lista Principal.\n"
+        f"Transição: {local_origem} ➔ {local_destino}"
+    )
+    await registrar_evento_historico(
+        db=db,
+        tipo=tipo_hist_orig,
+        origem_menu="Jornada Pré-operatória",
+        evento_tipo="CANCELAMENTO" if vinha_de_imediato else "CANCELAMENTO_EXECUCAO",
+        detalhes=detalhes_hist,
+        status="CANCELADO",
+        especialidade=esp_str,
+        procedimento=proc_str,
+        codigo_paciente=cod_pront_int,
+        nome_paciente=nome_pac_str,
+        perfil_executor=perfil_exec,
+        usuario=username,
+    )
+    await db.delete(obj)
+    await db.commit()
+    invalidate_navegacao_cache()
+    return {"ok": True, "destino": destino, "id": payload.id}
 
 
 @router.post("/classificacao/ticar", response_model=dict)
@@ -681,9 +1073,38 @@ async def ticar_acao_classificacao_navegacao(
     username = str(user_info.get("username") or user_info.get("sub") or "admin").strip()
     perfil_exec = (payload.perfil_executor or "").strip() or _obter_perfil_ativo_usuario(user_info)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    sub_antes = _resolver_substatus_reagendamento(obj)
+    if obj.classificacao in CLASSIFICACOES_REAGENDAMENTO_TRIPLO and payload.acao_realizada and sub_antes == "FUTURO":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Só é possível marcar como solicitada a partir de '2. Reagendamento imediato'.",
+        )
+
+    local_origem = _descrever_local_navegacao(
+        obj.tabela_origem,
+        obj.classificacao,
+        sub_antes,
+        bool(obj.requer_acao),
+        bool(obj.acao_realizada),
+    )
+
     obj.acao_realizada = 1 if payload.acao_realizada else 0
     obj.usuario_acao = username if payload.acao_realizada else None
     obj.data_acao = now_str if payload.acao_realizada else None
+    if obj.classificacao in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
+        obj.substatus_reagendamento = "SOLICITADO" if payload.acao_realizada else "IMEDIATO"
+        obj.requer_acao = 1
+        if not obj.data_reagendamento_pendente:
+            obj.data_reagendamento_pendente = obj.data_classificacao or now_str
+
+    local_destino = _descrever_local_navegacao(
+        obj.tabela_origem,
+        obj.classificacao,
+        _resolver_substatus_reagendamento(obj),
+        bool(obj.requer_acao),
+        bool(obj.acao_realizada),
+    )
 
     meta = CLASSIFICACOES_POR_TABELA.get(obj.tabela_origem, {}).get(obj.classificacao, {})
     label_cls = meta.get("label") or obj.classificacao
@@ -705,8 +1126,10 @@ async def ticar_acao_classificacao_navegacao(
     res_orig = await db.execute(stmt_orig)
     solic_orig = res_orig.scalars().first()
     nome_pac_str = (payload.nome_paciente or "").strip() or (solic_orig.nome_paciente if solic_orig else f"Paciente #{obj.prontuario}")
-    esp_str = (solic_orig.especialidade if solic_orig else obj.grade_sigla_ref) or "—"
+    esp_ind = getattr(obj, "especialidade_indicada", None) or None
+    esp_str = esp_ind or (solic_orig.especialidade if solic_orig else obj.grade_sigla_ref) or "—"
     proc_str = (solic_orig.procedimento if solic_orig else f"{tab_nome} · Consulta {obj.data_consulta_ref or ''}") or "—"
+    esp_ind_txt = f"\nEspecialidade cirúrgica indicada: {esp_ind}." if esp_ind else ""
 
     is_agendamento_consulta = obj.classificacao in ("REAGENDAR_EPO", "AGENDAR_APA", "REAGENDAR_APA")
     termo_cumprimento = "solicitada" if is_agendamento_consulta else "concluída"
@@ -718,7 +1141,9 @@ async def ticar_acao_classificacao_navegacao(
         detalhes_resp = (
             f"Aprovou a solicitação{id_ref_txt} ({label_cls}). "
             f"Justificativa: Ação '{label_cls}' marcada como {termo_cumprimento} na subtabela da {tab_nome} "
-            f"para o prontuário #{obj.prontuario} ({nome_pac_str})."
+            f"para o prontuário #{obj.prontuario} ({nome_pac_str}).\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
+            f"{esp_ind_txt}"
         )
         await registrar_evento_historico(
             db=db,
@@ -739,7 +1164,9 @@ async def ticar_acao_classificacao_navegacao(
             solic_orig.status = "PENDENTE"
         detalhes_reab = (
             f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação/marcação de '{label_cls}' como {termo_cumprimento} "
-            f"(retornando para Ações Pendentes) para o prontuário #{obj.prontuario} ({nome_pac_str})."
+            f"para o prontuário #{obj.prontuario} ({nome_pac_str}).\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
+            f"{esp_ind_txt}"
         )
         await registrar_evento_historico(
             db=db,
@@ -791,6 +1218,15 @@ async def desfazer_classificacao_navegacao(
     dt_ref = obj.data_consulta_ref
     grade_ref = obj.grade_sigla_ref
 
+    local_origem = _descrever_local_navegacao(
+        tab_orig,
+        cls_tipo,
+        _resolver_substatus_reagendamento(obj),
+        requer_acao_bool,
+        acao_ja_realizada_bool,
+    )
+    local_destino = _descrever_local_navegacao(tab_orig, "PRINCIPAL")
+
     meta = CLASSIFICACOES_POR_TABELA.get(tab_orig, {}).get(cls_tipo, {})
     label_cls = meta.get("label") or cls_tipo
     tab_nome = NOMES_TABELAS_NAVEGACAO.get(tab_orig, tab_orig)
@@ -813,8 +1249,6 @@ async def desfazer_classificacao_navegacao(
     esp_str = (solic_orig.especialidade if solic_orig else grade_ref) or "—"
     proc_str = (solic_orig.procedimento if solic_orig else f"{tab_nome} · Consulta {dt_ref or ''}") or "—"
 
-    # Se era uma ação pendente (check ainda não dado), trata-se de Cancelamento de Solicitação (CANCELAMENTO).
-    # Se era uma ação direta ou uma ação já solicitada/check dado que está sendo desfeita, trata-se de Cancelamento (CANCELAMENTO_EXECUCAO).
     is_cancelamento_solicitacao_pendente = requer_acao_bool and not acao_ja_realizada_bool
 
     if solic_orig and solic_orig.evento_tipo == "SOLICITACAO" and solic_orig.status == "PENDENTE":
@@ -828,10 +1262,12 @@ async def desfazer_classificacao_navegacao(
         evento_tipo="CANCELAMENTO" if is_cancelamento_solicitacao_pendente else "CANCELAMENTO_EXECUCAO",
         detalhes=(
             f"Cancelou a solicitação{id_ref_txt} ({label_cls}): Solicitação pendente '{label_cls}' cancelada na {tab_nome} "
-            f"para o prontuário #{pront_str} ({nome_pac_str}), retornando o paciente à Lista Principal."
+            f"para o prontuário #{pront_str} ({nome_pac_str}), retornando o paciente à Lista Principal.\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
             if is_cancelamento_solicitacao_pendente
             else f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação '{label_cls}' do prontuário #{pront_str} ({nome_pac_str}), "
-            f"retornando o paciente à Lista Principal e status anterior."
+            f"retornando o paciente à Lista Principal e status anterior.\n"
+            f"Transição: {local_origem} ➔ {local_destino}"
         ),
         status="CANCELADO",
         especialidade=esp_str,

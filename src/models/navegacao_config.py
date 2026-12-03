@@ -29,3 +29,6 @@ class NavegacaoClassificacao(Base):
     data_classificacao = Column(String, nullable=True)
     usuario_acao = Column(String, nullable=True)
     data_acao = Column(String, nullable=True)
+    substatus_reagendamento = Column(String, nullable=True)  # FUTURO | IMEDIATO | SOLICITADO (para REAGENDAR_EPO / REAGENDAR_APA)
+    data_reagendamento_pendente = Column(String, nullable=True)  # data/hora em que foi solicitado o reagendamento imediato
+    especialidade_indicada = Column(String, nullable=True)  # especialidade cirúrgica opcional indicada ao enviar para 2. Reagendamento imediato

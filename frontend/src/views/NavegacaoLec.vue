@@ -464,18 +464,109 @@
         </button>
       </div>
 
-      <!-- Subdivisão interna para Subtabelas com Ação (Ações Pendentes vs Ações Solicitadas) -->
+      <!-- Subdivisão interna para Subtabelas com Ação -->
       <div v-if="subtabelaPossuiSubdivisao" class="pt-2.5 mt-2 border-t border-slate-200 space-y-2">
         <div class="flex items-center justify-between flex-wrap gap-1">
           <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
             Subdivisão da Subtabela "{{ subtabelaAtualInfo?.titulo?.replace('Subtabela: ', '') }}":
           </span>
-          <span class="text-[11px] text-slate-500">
+          <span v-if="subtabelaPossuiReagendamentoTriplo" class="text-[11px] text-slate-500">
+            <strong>1. Reagendamento futuro</strong> (sem alerta) · <strong>2. Reagendamento imediato</strong> (gera alerta vermelho) · <strong>3. Reagendamento solicitado</strong> (check dado, sem alerta).
+          </span>
+          <span v-else class="text-[11px] text-slate-500">
             Selecione entre as <strong>Ações Pendentes</strong> (que geram o alerta vermelho e podem ser canceladas) e as <strong>Ações Solicitadas</strong> (check dado, que podem ser desfeitas).
           </span>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <!-- Subdivisão em 3 estágios exclusiva de Reagendar consulta EPO (T1.2) e Reagendar consulta APA (T3.2) -->
+        <div v-if="subtabelaPossuiReagendamentoTriplo" class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <!-- 1. Reagendamento futuro -->
+          <button
+            type="button"
+            @click="selecionarSubstatusAcao('FUTURO')"
+            class="p-3 rounded-xl border-2 text-left transition cursor-pointer flex items-center justify-between gap-2"
+            :class="substatusAcaoAtiva === 'FUTURO'
+              ? 'bg-indigo-700 border-indigo-700 text-white shadow-xs'
+              : 'bg-indigo-50/50 border-indigo-200 hover:bg-indigo-100/60 text-indigo-950'"
+          >
+            <div>
+              <div class="text-xs font-extrabold flex items-center space-x-1.5">
+                <span>🕒</span>
+                <span>1. Reagendamento futuro</span>
+              </div>
+              <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'FUTURO' ? 'text-indigo-100' : 'text-indigo-800/80'">
+                Não gera alerta · Ordem pela data da {{ abaAtiva === 'T1_2' ? 'EPO' : 'APA' }} (mais antiga → mais recente)
+              </div>
+            </div>
+            <span
+              class="px-2.5 py-0.5 rounded-lg text-sm font-extrabold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'FUTURO'
+                ? 'bg-white/20 text-white'
+                : 'bg-white border border-indigo-300 text-indigo-900'"
+            >
+              {{ contagemSubdivisaoAtual.futuro }}
+            </span>
+          </button>
+
+          <!-- 2. Reagendamento imediato (gera alerta vermelho) -->
+          <button
+            type="button"
+            @click="selecionarSubstatusAcao('PENDENTES')"
+            class="p-3 rounded-xl border-2 text-left transition cursor-pointer flex items-center justify-between gap-2"
+            :class="substatusAcaoAtiva === 'PENDENTES'
+              ? 'bg-red-700 border-red-700 text-white shadow-xs'
+              : 'bg-red-50/50 border-red-200 hover:bg-red-100/60 text-red-950'"
+          >
+            <div>
+              <div class="text-xs font-extrabold flex items-center space-x-1.5">
+                <span>🔴</span>
+                <span>2. Reagendamento imediato</span>
+              </div>
+              <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'PENDENTES' ? 'text-red-100' : 'text-red-800/80'">
+                Gera alerta vermelho · Ordem pela data da solicitação imediata (mais antiga → mais recente)
+              </div>
+            </div>
+            <span
+              class="px-2.5 py-0.5 rounded-full text-sm font-extrabold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'PENDENTES'
+                ? 'bg-white text-red-700 shadow-2xs'
+                : 'bg-red-600 text-white shadow-2xs'"
+            >
+              {{ contagemSubdivisaoAtual.pendentes }}
+            </span>
+          </button>
+
+          <!-- 3. Reagendamento solicitado (check dado) -->
+          <button
+            type="button"
+            @click="selecionarSubstatusAcao('SOLICITADAS')"
+            class="p-3 rounded-xl border-2 text-left transition cursor-pointer flex items-center justify-between gap-2"
+            :class="substatusAcaoAtiva === 'SOLICITADAS'
+              ? 'bg-emerald-700 border-emerald-700 text-white shadow-xs'
+              : 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-100/60 text-emerald-950'"
+          >
+            <div>
+              <div class="text-xs font-extrabold flex items-center space-x-1.5">
+                <span>✅</span>
+                <span>3. Reagendamento solicitado</span>
+              </div>
+              <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'SOLICITADAS' ? 'text-emerald-100' : 'text-emerald-800/80'">
+                Não gera alerta · Ordem pela data do check (mais antiga → mais recente) · Pode desfazer
+              </div>
+            </div>
+            <span
+              class="px-2.5 py-0.5 rounded-lg text-sm font-extrabold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'SOLICITADAS'
+                ? 'bg-white/20 text-white'
+                : 'bg-white border border-emerald-300 text-emerald-900'"
+            >
+              {{ contagemSubdivisaoAtual.solicitadas }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Subdivisão padrão em 2 estágios (Agendar consulta APA na T2 e Paciente pronto no Sistema LEC na T4) -->
+        <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <!-- Sub-aba 1: Ações Pendentes (Check ainda não dado) -->
           <button
             type="button"
@@ -1051,7 +1142,126 @@
                   </button>
                 </div>
 
-                <!-- Se o paciente já está classificado (exibido na respectiva Subtabela): exibe o Card da Classificação com Check de Ação e Cancelar/Desfazer -->
+                <!-- Se o paciente já está classificado (exibido na respectiva Subtabela): exibe o Card da Classificação com ações específicas -->
+                <div
+                  v-else-if="isClassificacaoReagendamentoTriplo(row.classificacao_info)"
+                  class="p-2 rounded-xl border text-[11px] space-y-1.5 shadow-2xs"
+                  :class="obterSubstatusReagendamentoRow(row) === 'FUTURO'
+                    ? 'bg-indigo-50/90 border-indigo-300 text-indigo-950'
+                    : (obterSubstatusReagendamentoRow(row) === 'SOLICITADO'
+                        ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950'
+                        : 'bg-red-50/90 border-red-300 text-red-950')"
+                >
+                  <div class="flex items-start justify-between gap-1.5">
+                    <div class="space-y-0.5 min-w-0">
+                      <div class="font-extrabold leading-tight">
+                        {{ row.classificacao_info.label }}
+                      </div>
+                      <span
+                        class="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold border"
+                        :class="obterSubstatusReagendamentoRow(row) === 'FUTURO'
+                          ? 'bg-indigo-100 text-indigo-900 border-indigo-300'
+                          : (obterSubstatusReagendamentoRow(row) === 'SOLICITADO'
+                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                              : 'bg-red-100 text-red-900 border-red-300')"
+                      >
+                        {{ obterSubstatusReagendamentoRow(row) === 'FUTURO'
+                          ? '1. Reagendamento futuro'
+                          : (obterSubstatusReagendamentoRow(row) === 'SOLICITADO'
+                              ? '3. Reagendamento solicitado'
+                              : '2. Reagendamento imediato') }}
+                      </span>
+                    </div>
+
+                    <!-- Cancelar (Futuro: 2 destinos | Imediato: 3 destinos) ou Desfazer (Solicitado: 4 destinos) -->
+                    <button
+                      v-if="obterSubstatusReagendamentoRow(row) !== 'SOLICITADO'"
+                      type="button"
+                      @click="abrirModalTransicaoDestino(row, row.classificacao_info, 'CANCELAR')"
+                      :disabled="processandoClassificacao"
+                      class="px-1.5 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-bold cursor-pointer shrink-0 transition"
+                      title="Cancelar e escolher o destino do paciente"
+                    >
+                      ✕ Cancelar
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      @click="abrirModalTransicaoDestino(row, row.classificacao_info, 'DESFAZER')"
+                      :disabled="processandoClassificacao"
+                      class="px-1.5 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-bold cursor-pointer shrink-0 transition"
+                      title="Desfazer e escolher o destino do paciente"
+                    >
+                      ↩ Desfazer
+                    </button>
+                  </div>
+
+                  <!-- Especialidade cirúrgica indicada (visível em 2. Reagendamento imediato e preservada em 3. Solicitado) -->
+                  <div
+                    v-if="row.classificacao_info.especialidade_indicada"
+                    class="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[10.5px] font-extrabold leading-tight flex items-center gap-1"
+                    title="Especialidade cirúrgica indicada para orientar a escolha da grade EPO/APA"
+                  >
+                    <span>🏷️</span>
+                    <span class="truncate">Esp. indicada: {{ row.classificacao_info.especialidade_indicada }}</span>
+                  </div>
+
+                  <!-- Ação em 1. Reagendamento futuro: enviar para 2. Reagendamento imediato -->
+                  <div v-if="obterSubstatusReagendamentoRow(row) === 'FUTURO'" class="pt-1.5 border-t border-black/10">
+                    <button
+                      type="button"
+                      @click="abrirModalPromoverFuturo(row, row.classificacao_info)"
+                      :disabled="processandoClassificacao"
+                      class="w-full px-2.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white border border-amber-700 text-[11px] font-extrabold flex items-center justify-center space-x-1.5 cursor-pointer transition shadow-2xs"
+                    >
+                      <span>📅</span>
+                      <span>{{ row.classificacao_info.classificacao === 'REAGENDAR_EPO' ? 'Reagendar EPO' : 'Reagendar APA' }}</span>
+                      <span class="text-[10px]">➔</span>
+                    </button>
+                  </div>
+
+                  <!-- Ação em 2. Reagendamento imediato: Dar check na ação pendente -->
+                  <div v-else-if="obterSubstatusReagendamentoRow(row) === 'IMEDIATO'" class="pt-1.5 border-t border-black/10">
+                    <button
+                      type="button"
+                      @click="solicitarConfirmacaoTicar(row, row.classificacao_info)"
+                      :disabled="processandoClassificacao"
+                      class="w-full p-2 rounded-lg border text-left text-[11px] font-bold flex items-center space-x-2.5 cursor-pointer transition shadow-2xs bg-white text-red-900 border-red-300 hover:bg-red-50"
+                    >
+                      <span class="w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 transition bg-white border-red-500 text-transparent"></span>
+                      <span class="leading-tight">Ação pendente — Marcar como solicitada</span>
+                    </button>
+                    <div class="text-[9.5px] opacity-85 mt-1 leading-tight">
+                      Solicitado imediato em {{ formatarDataHora(row.classificacao_info.data_reagendamento_pendente || row.classificacao_info.data_classificacao) }}
+                    </div>
+                  </div>
+
+                  <!-- Ação em 3. Reagendamento solicitado: Exibe check concluído (clicar também abre opções de Desfazer) -->
+                  <div v-else class="pt-1.5 border-t border-black/10">
+                    <button
+                      type="button"
+                      @click="abrirModalTransicaoDestino(row, row.classificacao_info, 'DESFAZER')"
+                      :disabled="processandoClassificacao"
+                      class="w-full p-2 rounded-lg border text-left text-[11px] font-bold flex items-center space-x-2.5 cursor-pointer transition shadow-2xs bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700"
+                    >
+                      <span class="w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 transition bg-white border-white text-emerald-700">
+                        <svg class="w-4 h-4 stroke-[3]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </span>
+                      <span class="leading-tight">Solicitada</span>
+                    </button>
+                    <div v-if="row.classificacao_info.data_acao" class="text-[9.5px] opacity-85 mt-1 leading-tight">
+                      Check dado em {{ formatarDataHora(row.classificacao_info.data_acao) }} ({{ row.classificacao_info.usuario_acao }})
+                    </div>
+                  </div>
+
+                  <div class="text-[9.5px] opacity-75 pt-1 border-t border-black/10 leading-tight">
+                    Classificado em {{ formatarDataHora(row.classificacao_info.data_classificacao) }} ({{ row.classificacao_info.usuario_classificacao }})
+                  </div>
+                </div>
+
+                <!-- Card padrão para as demais subtabelas (T2 Agendar APA, T4 Paciente pronto LEC, Sem seguimento, Procedimento já realizado) -->
                 <div
                   v-else
                   class="p-2 rounded-xl border text-[11px] space-y-1.5 shadow-2xs"
@@ -1442,6 +1652,224 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal de Escolha: 1. Reagendamento futuro vs 2. Reagendamento imediato (com dropdown opcional de especialidade cirúrgica) -->
+    <div v-if="modalReagendamento.aberto" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-gray-200">
+        <div class="flex items-start justify-between border-b border-gray-150 pb-3">
+          <div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+              {{ modalReagendamento.modo === 'LISTA_PRINCIPAL' ? 'Reagendamento EPO / APA' : 'Solicitar Reagendamento Imediato' }}
+            </span>
+            <h3 class="text-base font-bold text-gray-900 mt-1">
+              {{ modalReagendamento.modo === 'LISTA_PRINCIPAL'
+                ? `Como deseja encaminhar "${modalReagendamento.label}"?`
+                : `Enviar para 2. Reagendamento imediato (${modalReagendamento.label})` }}
+            </h3>
+          </div>
+          <button
+            type="button"
+            @click="fecharModalReagendamento"
+            class="text-gray-400 hover:text-gray-600 text-lg font-bold p-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="space-y-3 text-xs text-gray-700">
+          <!-- Resumo do Paciente e Consulta -->
+          <div v-if="modalReagendamento.row" class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+            <div class="flex items-center space-x-1.5 flex-wrap">
+              <span class="font-mono font-bold text-indigo-900 bg-indigo-100 px-1.5 py-0.5 rounded">
+                #{{ modalReagendamento.row.prontuario }}
+              </span>
+              <span class="font-bold text-gray-900">{{ modalReagendamento.row.nome_paciente }}</span>
+            </div>
+            <div class="text-[11px] text-gray-600">
+              Grade <strong>{{ modalReagendamento.row.grade_sigla }}</strong> ({{ modalReagendamento.row.grade_nome }}) ·
+              Consulta em <strong>{{ formatarDataHora(modalReagendamento.row.data_consulta) }}</strong>
+            </div>
+          </div>
+
+          <!-- Fluxo a partir da Lista Principal: 1) Em cima: Reagendamento futuro (sem especialidade); 2) Abaixo: Reagendamento imediato (com dropdown opcional de especialidade) -->
+          <template v-if="modalReagendamento.modo === 'LISTA_PRINCIPAL'">
+            <!-- Opção 1 (em cima): 1. Reagendamento futuro -->
+            <div class="p-3.5 rounded-xl bg-indigo-50/70 border-2 border-indigo-200 space-y-2.5">
+              <div class="space-y-0.5">
+                <div class="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+                  <span>🕒</span>
+                  <span>1. Reagendamento futuro</span>
+                  <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-white text-indigo-800 border border-indigo-200">Sem alerta</span>
+                </div>
+                <p class="text-[11px] text-indigo-900 leading-snug">
+                  O paciente precisará aguardar sua vez conforme a LEC antes do reagendamento. Ordenado pela data da consulta (mais antiga → mais recente). A especialidade só será perguntada quando for movido para Reagendamento imediato.
+                </p>
+              </div>
+              <div class="flex justify-end">
+                <button
+                  type="button"
+                  @click="confirmarReagendamentoFuturo"
+                  :disabled="processandoClassificacao"
+                  class="px-3.5 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer transition shadow-2xs"
+                >
+                  {{ processandoClassificacao ? 'Processando...' : '🕒 Enviar para 1. Reagendamento futuro' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Opção 2 (abaixo): 2. Reagendamento imediato (com indicação opcional de especialidade cirúrgica) -->
+            <div class="p-3.5 rounded-xl bg-red-50/70 border-2 border-red-200 space-y-2.5">
+              <div class="space-y-0.5">
+                <div class="text-xs font-extrabold text-red-950 flex items-center gap-1.5">
+                  <span>🔴</span>
+                  <span>2. Reagendamento imediato</span>
+                  <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-red-600 text-white">Gera alerta</span>
+                </div>
+                <p class="text-[11px] text-red-900 leading-snug">
+                  O reagendamento deve ser feito no momento atual. Gera alerta vermelho até receber o check de ação solicitada.
+                </p>
+              </div>
+
+              <div class="form-group bg-white p-2.5 rounded-lg border border-red-200 space-y-1">
+                <label class="block text-[11px] font-bold text-slate-800">
+                  Indicar especialidade cirúrgica (opcional — auxilia na escolha da grade):
+                </label>
+                <select
+                  v-model="modalReagendamento.especialidadeIndicada"
+                  class="form-control text-xs bg-white"
+                >
+                  <option value="">Não indicar especialidade</option>
+                  <option v-for="esp in especialidadesCirurgicasUsuarios" :key="esp" :value="esp">
+                    {{ esp }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="flex justify-end">
+                <button
+                  type="button"
+                  @click="confirmarReagendamentoImediato"
+                  :disabled="processandoClassificacao"
+                  class="px-3.5 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold cursor-pointer transition shadow-2xs"
+                >
+                  {{ processandoClassificacao ? 'Processando...' : '🔴 Enviar para 2. Reagendamento imediato' }}
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <!-- Fluxo a partir de 1. Reagendamento futuro -> 2. Reagendamento imediato -->
+          <template v-else>
+            <p class="leading-relaxed text-gray-700 font-medium">
+              O paciente sairá de <strong>1. Reagendamento futuro</strong> e irá para <strong>2. Reagendamento imediato</strong>, passando a gerar alerta vermelho até ser marcado como solicitado.
+            </p>
+            <div class="form-group bg-red-50/60 p-3 rounded-xl border border-red-200 space-y-1.5">
+              <label class="block text-[11px] font-bold text-red-950">
+                Indicar especialidade cirúrgica (opcional — auxilia na escolha da grade):
+              </label>
+              <select
+                v-model="modalReagendamento.especialidadeIndicada"
+                class="form-control text-xs bg-white"
+              >
+                <option value="">Não indicar especialidade</option>
+                <option v-for="esp in especialidadesCirurgicasUsuarios" :key="esp" :value="esp">
+                  {{ esp }}
+                </option>
+              </select>
+            </div>
+          </template>
+        </div>
+
+        <div class="flex justify-end space-x-2 pt-3 border-t border-gray-150">
+          <Button type="button" @click="fecharModalReagendamento" :disabled="processandoClassificacao" variant="secondary">
+            Fechar
+          </Button>
+          <Button
+            v-if="modalReagendamento.modo === 'PROMOVER_FUTURO'"
+            type="button"
+            @click="confirmarReagendamentoImediato"
+            :disabled="processandoClassificacao"
+            variant="danger"
+          >
+            {{ processandoClassificacao ? 'Processando...' : 'Confirmar 2. Reagendamento imediato' }}
+          </Button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Escolha de Destino ao Cancelar (Futuro: 2 opções | Imediato: 3 opções) ou Desfazer (Solicitado: 4 opções) -->
+    <div v-if="modalTransicaoDestino.aberto" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-gray-200">
+        <div class="flex items-start justify-between border-b border-gray-150 pb-3">
+          <div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-200">
+              {{ modalTransicaoDestino.tipoAcao === 'CANCELAR' ? 'Cancelar Reagendamento' : 'Desfazer Reagendamento Solicitado' }}
+            </span>
+            <h3 class="text-base font-bold text-gray-900 mt-1">
+              Para onde deseja enviar este paciente?
+            </h3>
+          </div>
+          <button
+            type="button"
+            @click="fecharModalTransicaoDestino"
+            class="text-gray-400 hover:text-gray-600 text-lg font-bold p-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="space-y-3 text-xs text-gray-700">
+          <div v-if="modalTransicaoDestino.row" class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+            <div class="flex items-center space-x-1.5 flex-wrap">
+              <span class="font-mono font-bold text-indigo-900 bg-indigo-100 px-1.5 py-0.5 rounded">
+                #{{ modalTransicaoDestino.row.prontuario }}
+              </span>
+              <span class="font-bold text-gray-900">{{ modalTransicaoDestino.row.nome_paciente }}</span>
+            </div>
+            <div class="text-[11px] text-gray-600">
+              Local atual: <strong>{{ modalTransicaoDestino.origemLabel }}</strong>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label
+              v-for="op in modalTransicaoDestino.opcoes"
+              :key="op.destino"
+              class="p-3 rounded-xl border-2 cursor-pointer transition flex items-start space-x-2.5 bg-white"
+              :class="modalTransicaoDestino.destinoSelecionado === op.destino
+                ? 'border-indigo-600 bg-indigo-50/50 shadow-2xs'
+                : 'border-slate-200 hover:border-indigo-300'"
+            >
+              <input
+                type="radio"
+                name="destinoTransicaoReag"
+                :value="op.destino"
+                v-model="modalTransicaoDestino.destinoSelecionado"
+                class="mt-0.5 h-4 w-4 text-indigo-600"
+              />
+              <div class="leading-snug">
+                <div class="font-extrabold text-gray-900">{{ op.titulo }}</div>
+                <div class="text-[10.5px] text-gray-600 mt-0.5">{{ op.descricao }}</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="flex justify-end space-x-2 pt-3 border-t border-gray-150">
+          <Button type="button" @click="fecharModalTransicaoDestino" :disabled="processandoClassificacao" variant="secondary">
+            Voltar
+          </Button>
+          <Button
+            type="button"
+            @click="confirmarTransicaoDestino"
+            :disabled="processandoClassificacao || !modalTransicaoDestino.destinoSelecionado"
+            variant="danger"
+          >
+            {{ processandoClassificacao ? 'Processando...' : 'Confirmar Transição' }}
+          </Button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1480,11 +1908,28 @@ const tabela31ApaAgendada = ref<any[]>([]);
 const tabela32ApaNaoRealizada = ref<any[]>([]);
 const tabela4ApaRealizada = ref<any[]>([]);
 
-// Aba ativa entre as 6 tabelas, Subtabela ativa e Subdivisão de Status da Ação (Pendentes vs Solicitadas)
+// Aba ativa entre as 6 tabelas, Subtabela ativa e Subdivisão de Status da Ação
+type SubstatusAcaoTipo = 'FUTURO' | 'PENDENTES' | 'SOLICITADAS';
 const abaAtiva = ref<AbaTabelaId>('T1_1');
 const subtabelaAtiva = ref<string>('PRINCIPAL');
-const substatusAcaoAtiva = ref<'PENDENTES' | 'SOLICITADAS'>('PENDENTES');
+const substatusAcaoAtiva = ref<SubstatusAcaoTipo>('PENDENTES');
 const processandoClassificacao = ref(false);
+
+// Especialidades cirúrgicas cadastradas no menu Usuários (para indicação opcional em 2. Reagendamento imediato)
+const especialidadesCirurgicasUsuarios = computed(() => {
+  const seen = new Set<string>();
+  return (perfisStore.perfis || [])
+    .filter(p => p.tipo === 'ESPECIALIDADE')
+    .map(p => (p.especialidade || p.nome || '').trim())
+    .filter(nome => {
+      if (!nome) return false;
+      const key = nome.toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+});
 
 // Busca global por prontuário/nome em todas as 6 tabelas
 const buscaGlobalProntuario = ref('');
@@ -1731,6 +2176,18 @@ const isAcaoAgendamentoConsulta = (clsInfo: any) => {
   return ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA'].includes(clsInfo?.classificacao);
 };
 
+const isClassificacaoReagendamentoTriplo = (clsInfo: any) => {
+  return ['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(clsInfo?.classificacao);
+};
+
+const obterSubstatusReagendamentoRow = (row: any): 'FUTURO' | 'IMEDIATO' | 'SOLICITADO' => {
+  const info = row?.classificacao_info;
+  const raw = String(info?.substatus_reagendamento || '').trim().toUpperCase();
+  if (raw === 'FUTURO' || raw === 'SOLICITADO') return raw;
+  if (raw === 'IMEDIATO' || raw === 'PENDENTE') return 'IMEDIATO';
+  return info?.acao_realizada ? 'SOLICITADO' : 'IMEDIATO';
+};
+
 const obterTextoStatusAcaoSubtabela = (clsInfo: any) => {
   const isAgend = isAcaoAgendamentoConsulta(clsInfo);
   if (clsInfo?.acao_realizada) {
@@ -1745,11 +2202,16 @@ const obterPrefixoDataAcaoSubtabela = (clsInfo: any) => {
 
 const selecionarSubtabela = (subId: string) => {
   subtabelaAtiva.value = subId;
-  substatusAcaoAtiva.value = 'PENDENTES';
+  if (['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(subId)) {
+    const infoSub = subtabelasAbaAtual.value.find(s => s.id === subId);
+    substatusAcaoAtiva.value = (infoSub?.alertasPendentes || 0) > 0 ? 'PENDENTES' : 'FUTURO';
+  } else {
+    substatusAcaoAtiva.value = 'PENDENTES';
+  }
   paginaAtual.value = 1;
 };
 
-const selecionarSubstatusAcao = (statusAcao: 'PENDENTES' | 'SOLICITADAS') => {
+const selecionarSubstatusAcao = (statusAcao: SubstatusAcaoTipo) => {
   substatusAcaoAtiva.value = statusAcao;
   paginaAtual.value = 1;
 };
@@ -1758,24 +2220,157 @@ const subtabelaPossuiSubdivisao = computed(() => {
   return ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA', 'PACIENTE_PRONTO_LEC'].includes(subtabelaAtiva.value);
 });
 
+const subtabelaPossuiReagendamentoTriplo = computed(() => {
+  return ['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(subtabelaAtiva.value);
+});
+
 const subtabelaAtualInfo = computed(() => {
   return subtabelasAbaAtual.value.find(s => s.id === subtabelaAtiva.value) || null;
 });
 
 const contagemSubdivisaoAtual = computed(() => {
-  if (!subtabelaPossuiSubdivisao.value) return { pendentes: 0, solicitadas: 0 };
+  if (!subtabelaPossuiSubdivisao.value) return { futuro: 0, pendentes: 0, solicitadas: 0 };
   const rowsSub = listaBaseAbaAtiva.value.filter(r => (r.subtabela || 'PRINCIPAL') === subtabelaAtiva.value);
+  let futuro = 0;
   let pendentes = 0;
   let solicitadas = 0;
+  const isTriplo = subtabelaPossuiReagendamentoTriplo.value;
   for (const r of rowsSub) {
-    if (r.classificacao_info?.acao_realizada) {
+    if (isTriplo) {
+      const st = obterSubstatusReagendamentoRow(r);
+      if (st === 'FUTURO') futuro++;
+      else if (st === 'SOLICITADO') solicitadas++;
+      else pendentes++;
+    } else if (r.classificacao_info?.acao_realizada) {
       solicitadas++;
     } else {
       pendentes++;
     }
   }
-  return { pendentes, solicitadas };
+  return { futuro, pendentes, solicitadas };
 });
+
+// Modal de Escolha: 1. Reagendamento futuro vs 2. Reagendamento imediato (com especialidade opcional)
+const modalReagendamento = ref<{
+  aberto: boolean;
+  modo: 'LISTA_PRINCIPAL' | 'PROMOVER_FUTURO';
+  row: any;
+  codigoClassificacao: string;
+  label: string;
+  clsInfo?: any;
+  especialidadeIndicada: string;
+}>({
+  aberto: false,
+  modo: 'LISTA_PRINCIPAL',
+  row: null,
+  codigoClassificacao: '',
+  label: '',
+  clsInfo: undefined,
+  especialidadeIndicada: '',
+});
+
+const fecharModalReagendamento = () => {
+  modalReagendamento.value.aberto = false;
+};
+
+const abrirModalPromoverFuturo = (row: any, clsInfo: any) => {
+  modalReagendamento.value = {
+    aberto: true,
+    modo: 'PROMOVER_FUTURO',
+    row,
+    codigoClassificacao: clsInfo.classificacao,
+    label: clsInfo.label || clsInfo.classificacao,
+    clsInfo,
+    especialidadeIndicada: '',
+  };
+};
+
+const confirmarReagendamentoFuturo = async () => {
+  const m = modalReagendamento.value;
+  if (!m.aberto || !m.row) return;
+  await aplicarClassificacao(m.row, m.codigoClassificacao, 'FUTURO', '');
+  fecharModalReagendamento();
+};
+
+const confirmarReagendamentoImediato = async () => {
+  const m = modalReagendamento.value;
+  if (!m.aberto || !m.row) return;
+  if (m.modo === 'LISTA_PRINCIPAL') {
+    await aplicarClassificacao(m.row, m.codigoClassificacao, 'IMEDIATO', m.especialidadeIndicada);
+  } else if (m.clsInfo) {
+    await executarTransicaoClassificacao(m.row, m.clsInfo.id, 'IMEDIATO', m.especialidadeIndicada);
+  }
+  fecharModalReagendamento();
+};
+
+// Modal de Escolha de Destino ao Cancelar (Futuro/Imediato) ou Desfazer (Solicitado)
+const modalTransicaoDestino = ref<{
+  aberto: boolean;
+  tipoAcao: 'CANCELAR' | 'DESFAZER';
+  row: any;
+  clsInfo: any;
+  origemLabel: string;
+  destinoSelecionado: string;
+  opcoes: Array<{ destino: string; titulo: string; descricao: string }>;
+}>({
+  aberto: false,
+  tipoAcao: 'CANCELAR',
+  row: null,
+  clsInfo: null,
+  origemLabel: '',
+  destinoSelecionado: '',
+  opcoes: [],
+});
+
+const abrirModalTransicaoDestino = (row: any, clsInfo: any, tipoAcao: 'CANCELAR' | 'DESFAZER') => {
+  const sub = obterSubstatusReagendamentoRow(row);
+  let origemLabel = '2. Reagendamento imediato';
+  let opcoes: Array<{ destino: string; titulo: string; descricao: string }> = [];
+
+  if (sub === 'FUTURO') {
+    origemLabel = `${clsInfo.label} › 1. Reagendamento futuro`;
+    opcoes = [
+      { destino: 'PRINCIPAL', titulo: '1) Voltar para a Lista Principal', descricao: 'Remove a classificação e devolve o paciente à Lista Principal da tabela.' },
+      { destino: 'SEM_SEGUIMENTO', titulo: '2) Ir para Sem seguimento cirúrgico', descricao: 'Move diretamente para a subtabela Sem seguimento cirúrgico.' },
+    ];
+  } else if (sub === 'IMEDIATO') {
+    origemLabel = `${clsInfo.label} › 2. Reagendamento imediato`;
+    opcoes = [
+      { destino: 'PRINCIPAL', titulo: '1) Voltar para a Lista Principal', descricao: 'Cancela a solicitação imediata, baixa o alerta e devolve à Lista Principal.' },
+      { destino: 'FUTURO', titulo: '2) Voltar para 1. Reagendamento futuro', descricao: 'Cancela a solicitação imediata, baixa o alerta e retorna para Reagendamento futuro.' },
+      { destino: 'SEM_SEGUIMENTO', titulo: '3) Ir para Sem seguimento cirúrgico', descricao: 'Cancela o alerta e move diretamente para a subtabela Sem seguimento cirúrgico.' },
+    ];
+  } else {
+    origemLabel = `${clsInfo.label} › 3. Reagendamento solicitado`;
+    opcoes = [
+      { destino: 'PRINCIPAL', titulo: '1) Voltar para a Lista Principal', descricao: 'Desfaz a classificação e devolve o paciente à Lista Principal.' },
+      { destino: 'FUTURO', titulo: '2) Voltar para 1. Reagendamento futuro', descricao: 'Desfaz a solicitação e move o paciente para 1. Reagendamento futuro (sem alerta).' },
+      { destino: 'IMEDIATO', titulo: '3) Voltar para 2. Reagendamento imediato', descricao: 'Desfaz o check e retorna para 2. Reagendamento imediato (volta a gerar alerta vermelho).' },
+      { destino: 'SEM_SEGUIMENTO', titulo: '4) Ir para Sem seguimento cirúrgico', descricao: 'Desfaz o reagendamento e move diretamente para Sem seguimento cirúrgico.' },
+    ];
+  }
+
+  modalTransicaoDestino.value = {
+    aberto: true,
+    tipoAcao,
+    row,
+    clsInfo,
+    origemLabel,
+    destinoSelecionado: opcoes[0]?.destino || '',
+    opcoes,
+  };
+};
+
+const fecharModalTransicaoDestino = () => {
+  modalTransicaoDestino.value.aberto = false;
+};
+
+const confirmarTransicaoDestino = async () => {
+  const m = modalTransicaoDestino.value;
+  if (!m.aberto || !m.row || !m.clsInfo || !m.destinoSelecionado) return;
+  await executarTransicaoClassificacao(m.row, m.clsInfo.id, m.destinoSelecionado);
+  fecharModalTransicaoDestino();
+};
 
 // Modal de Confirmação para Executar, Ticar ou Desfazer Classificação
 const modalConfirmacao = ref<{
@@ -1803,6 +2398,21 @@ const modalConfirmacao = ref<{
 });
 
 const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
+  // Para Reagendar consulta EPO (T1.2) e Reagendar consulta APA (T3.2), abre o modal de pergunta:
+  // 1) Em cima: 1. Reagendamento futuro (sem especialidade) | 2) Abaixo: 2. Reagendamento imediato (com especialidade opcional)
+  if (opt.codigo === 'REAGENDAR_EPO' || opt.codigo === 'REAGENDAR_APA') {
+    modalReagendamento.value = {
+      aberto: true,
+      modo: 'LISTA_PRINCIPAL',
+      row,
+      codigoClassificacao: opt.codigo,
+      label: opt.label,
+      clsInfo: undefined,
+      especialidadeIndicada: '',
+    };
+    return;
+  }
+
   const isPromocao = opt.codigo === 'REALIZADA_SEM_REGISTRO_AGHU';
   const isComAlerta = ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA', 'PACIENTE_PRONTO_LEC'].includes(opt.codigo);
   const isAgend = ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA'].includes(opt.codigo);
@@ -1831,6 +2441,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
 const solicitarConfirmacaoTicar = (row: any, clsInfo: any) => {
   const vaiMarcar = !clsInfo.acao_realizada;
   const isAgend = isAcaoAgendamentoConsulta(clsInfo);
+  const isTriplo = isClassificacaoReagendamentoTriplo(clsInfo);
   const termo = isAgend ? 'solicitada' : 'solicitada / concluída';
 
   modalConfirmacao.value = {
@@ -1840,9 +2451,11 @@ const solicitarConfirmacaoTicar = (row: any, clsInfo: any) => {
     badgeClass: vaiMarcar ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-rose-100 text-rose-800 border border-rose-200',
     titulo: vaiMarcar ? `Marcar "${clsInfo.label}" como ${termo}` : `Desfazer marcação de "${clsInfo.label}"`,
     mensagem: vaiMarcar
-      ? (isAgend
-          ? `Confirma que a marcação de "${clsInfo.label}" foi solicitada? O alerta vermelho será baixado e o paciente passará para a aba "2. Ações Solicitadas (Check dado)" até que a nova consulta seja agendada no AGHU.`
-          : `Confirma que a ação "${clsInfo.label}" foi realizada? O alerta vermelho será baixado e o paciente passará para a aba "2. Ações Solicitadas (Check dado)".`)
+      ? (isTriplo
+          ? `Confirma que a marcação de "${clsInfo.label}" foi solicitada? O alerta vermelho será baixado e o paciente passará para "3. Reagendamento solicitado" até que a nova consulta seja agendada no AGHU.`
+          : (isAgend
+              ? `Confirma que a marcação de "${clsInfo.label}" foi solicitada? O alerta vermelho será baixado e o paciente passará para a aba "2. Ações Solicitadas (Check dado)" até que a nova consulta seja agendada no AGHU.`
+              : `Confirma que a ação "${clsInfo.label}" foi realizada? O alerta vermelho será baixado e o paciente passará para a aba "2. Ações Solicitadas (Check dado)".`))
       : `Confirma desfazer a marcação de "${clsInfo.label}"? O paciente retornará para a aba "1. Ações Pendentes (Check ainda não dado)" e voltará a gerar alerta vermelho.`,
     textoBotaoConfirmar: vaiMarcar ? 'Confirmar como Solicitada' : 'Sim, Desfazer e Voltar para Pendentes',
     variantBtn: vaiMarcar ? 'success' : 'danger',
@@ -1892,7 +2505,12 @@ const obterNomePerfilAtivo = () => {
   return perfisStore.perfilAtivo?.nome || perfisStore.perfilAtivo?.id || 'ADMIN';
 };
 
-const aplicarClassificacao = async (row: any, codigoClassificacao: string) => {
+const aplicarClassificacao = async (
+  row: any,
+  codigoClassificacao: string,
+  modoReagendamento?: 'FUTURO' | 'IMEDIATO',
+  especialidadeIndicada?: string
+) => {
   processandoClassificacao.value = true;
   try {
     await api.post('/api/navegacao/classificar', {
@@ -1906,12 +2524,44 @@ const aplicarClassificacao = async (row: any, codigoClassificacao: string) => {
       grade_nome_ref: row.grade_nome,
       status_consulta_ref: row.status_original_aghu || row.status,
       classificacao: codigoClassificacao,
+      modo_reagendamento: modoReagendamento || undefined,
+      especialidade_indicada: (especialidadeIndicada || '').trim() || undefined,
       perfil_executor: obterNomePerfilAtivo()
     });
     toast.success(`Classificação aplicada ao prontuário #${row.prontuario}!`);
     await carregarPaineis(true);
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao aplicar classificação.');
+  } finally {
+    processandoClassificacao.value = false;
+  }
+};
+
+const executarTransicaoClassificacao = async (
+  row: any,
+  classificacaoId: string,
+  destino: string,
+  especialidadeIndicada?: string
+) => {
+  processandoClassificacao.value = true;
+  try {
+    await api.post('/api/navegacao/classificacao/transicao', {
+      id: classificacaoId,
+      destino,
+      especialidade_indicada: (especialidadeIndicada || '').trim() || undefined,
+      nome_paciente: row?.nome_paciente,
+      perfil_executor: obterNomePerfilAtivo(),
+    });
+    const labelsDest: Record<string, string> = {
+      PRINCIPAL: 'Lista Principal',
+      FUTURO: '1. Reagendamento futuro',
+      IMEDIATO: '2. Reagendamento imediato',
+      SEM_SEGUIMENTO: 'Sem seguimento cirúrgico',
+    };
+    toast.success(`Paciente #${row?.prontuario || ''} movido para ${labelsDest[destino] || destino}!`);
+    await carregarPaineis(true);
+  } catch (error: any) {
+    toast.error(error.response?.data?.detail || 'Erro ao executar transição da classificação.');
   } finally {
     processandoClassificacao.value = false;
   }
@@ -2011,7 +2661,7 @@ const limparFiltrosTabela = () => {
   paginaAtual.value = 1;
 };
 
-const irParaTabelaComProntuario = (id: AbaTabelaId, prontuario: string, subtabela = 'PRINCIPAL', substatusAcao: 'PENDENTES' | 'SOLICITADAS' = 'PENDENTES') => {
+const irParaTabelaComProntuario = (id: AbaTabelaId, prontuario: string, subtabela = 'PRINCIPAL', substatusAcao: SubstatusAcaoTipo = 'PENDENTES') => {
   limparFiltrosTabela();
   abaAtiva.value = id;
   subtabelaAtiva.value = subtabela || 'PRINCIPAL';
@@ -2048,6 +2698,8 @@ const resultadosBuscaGlobal = computed(() => {
           };
           mapPac.set(row.prontuario, entry);
         }
+        const isTriploRow = ['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(row.subtabela || '');
+        const subReagRow = isTriploRow ? obterSubstatusReagendamentoRow(row) : null;
         entry.ocorrencias.push({
           abaId: f.abaId,
           tabelaTitulo: f.tabelaTitulo,
@@ -2057,10 +2709,14 @@ const resultadosBuscaGlobal = computed(() => {
           status: row.status_detalhe || row.status,
           subtabela: row.subtabela || 'PRINCIPAL',
           subtabelaLabel: row.classificacao_info?.label || '',
-          substatusAcao: row.classificacao_info?.acao_realizada ? ('SOLICITADAS' as const) : ('PENDENTES' as const),
-          substatusLabel: row.classificacao_info?.requer_acao
-            ? (row.classificacao_info?.acao_realizada ? 'Ação Solicitada' : 'Ação Pendente')
-            : ''
+          substatusAcao: isTriploRow
+            ? (subReagRow === 'FUTURO' ? ('FUTURO' as const) : (subReagRow === 'SOLICITADO' ? ('SOLICITADAS' as const) : ('PENDENTES' as const)))
+            : (row.classificacao_info?.acao_realizada ? ('SOLICITADAS' as const) : ('PENDENTES' as const)),
+          substatusLabel: isTriploRow
+            ? (subReagRow === 'FUTURO' ? '1. Reagendamento futuro' : (subReagRow === 'SOLICITADO' ? '3. Reagendamento solicitado' : '2. Reagendamento imediato'))
+            : (row.classificacao_info?.requer_acao
+                ? (row.classificacao_info?.acao_realizada ? 'Ação Solicitada' : 'Ação Pendente')
+                : '')
         });
       }
     }
@@ -2084,17 +2740,24 @@ const listaBaseAbaAtiva = computed(() => {
 const aplicarFiltrosDaTela = (
   row: any,
   abaId: AbaTabelaId,
-  filtroSubtabela?: { subtabela: string; substatusAcao?: 'PENDENTES' | 'SOLICITADAS' }
+  filtroSubtabela?: { subtabela: string; substatusAcao?: SubstatusAcaoTipo }
 ) => {
   // 0. Filtro de Lista Principal vs Subtabela nas Tabelas 1.2, 2, 3.2 e 4
   if (filtroSubtabela) {
     const subRow = row.subtabela || 'PRINCIPAL';
     if (subRow !== filtroSubtabela.subtabela) return false;
-    // 0.1. Subdivisão dentro das subtabelas que possuem ação (Ações Pendentes vs Ações Solicitadas)
+    // 0.1. Subdivisão dentro das subtabelas que possuem ação
     if (filtroSubtabela.substatusAcao) {
-      const isSolicitada = Boolean(row.classificacao_info?.acao_realizada);
-      if (filtroSubtabela.substatusAcao === 'PENDENTES' && isSolicitada) return false;
-      if (filtroSubtabela.substatusAcao === 'SOLICITADAS' && !isSolicitada) return false;
+      if (['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(filtroSubtabela.subtabela)) {
+        const stReag = obterSubstatusReagendamentoRow(row);
+        if (filtroSubtabela.substatusAcao === 'FUTURO' && stReag !== 'FUTURO') return false;
+        if (filtroSubtabela.substatusAcao === 'PENDENTES' && stReag !== 'IMEDIATO') return false;
+        if (filtroSubtabela.substatusAcao === 'SOLICITADAS' && stReag !== 'SOLICITADO') return false;
+      } else {
+        const isSolicitada = Boolean(row.classificacao_info?.acao_realizada);
+        if (filtroSubtabela.substatusAcao === 'PENDENTES' && isSolicitada) return false;
+        if (filtroSubtabela.substatusAcao === 'SOLICITADAS' && !isSolicitada) return false;
+      }
     }
   }
 
@@ -2193,8 +2856,33 @@ const aplicarFiltrosDaTela = (
   return true;
 };
 
+const ordenarLinhasSubtabela = (rows: any[], subtabela: string, substatusAcao?: SubstatusAcaoTipo) => {
+  if (!['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(subtabela) || !substatusAcao) {
+    return rows;
+  }
+  const copia = [...rows];
+  if (substatusAcao === 'FUTURO') {
+    // 1. Reagendamento futuro: ordenada pela data da consulta EPO/APA (da mais antiga para a mais recente)
+    return copia.sort((a, b) => String(a.data_consulta || '9999').localeCompare(String(b.data_consulta || '9999')));
+  }
+  if (substatusAcao === 'PENDENTES') {
+    // 2. Reagendamento imediato: ordenada pela data em que foi solicitado o reagendamento imediato (da mais antiga para a mais recente)
+    return copia.sort((a, b) => {
+      const da = String(a.classificacao_info?.data_reagendamento_pendente || a.classificacao_info?.data_classificacao || '9999');
+      const db = String(b.classificacao_info?.data_reagendamento_pendente || b.classificacao_info?.data_classificacao || '9999');
+      return da.localeCompare(db);
+    });
+  }
+  // 3. Reagendamento solicitado: ordenada pela data em que foi dado check no reagendamento imediato (da mais antiga para a mais recente)
+  return copia.sort((a, b) => {
+    const da = String(a.classificacao_info?.data_acao || '9999');
+    const db = String(b.classificacao_info?.data_acao || '9999');
+    return da.localeCompare(db);
+  });
+};
+
 const linhasFiltradas = computed(() => {
-  return listaBaseAbaAtiva.value.filter(row =>
+  const filtradas = listaBaseAbaAtiva.value.filter(row =>
     aplicarFiltrosDaTela(
       row,
       abaAtiva.value,
@@ -2206,6 +2894,10 @@ const linhasFiltradas = computed(() => {
         : undefined
     )
   );
+  if (abaPossuiClassificacoes.value && subtabelaPossuiSubdivisao.value) {
+    return ordenarLinhasSubtabela(filtradas, subtabelaAtiva.value, substatusAcaoAtiva.value);
+  }
+  return filtradas;
 });
 
 const linhasPaginadas = computed(() => {
@@ -2465,7 +3157,8 @@ const obterResumoFiltrosAplicadosExportacao = (abaId: AbaTabelaId) => {
 const criarPlanilhaAbaNavegacao = (
   rows: any[],
   abaId: AbaTabelaId,
-  tituloLinha1: string
+  tituloLinha1: string,
+  incluirColunaEspecialidadeIndicada = false
 ) => {
   const isComExamesEPreop = abaId === 'T2' || abaId === 'T4';
   const isComCirurgiasPosApa = abaId === 'T4';
@@ -2504,6 +3197,7 @@ const criarPlanilhaAbaNavegacao = (
         `GRADE DA\n${labelConsultaPrincipal}`,
         `DATA DA\n${labelConsultaPrincipal}`,
         `STATUS DA\n${labelConsultaPrincipal}`,
+        ...(incluirColunaEspecialidadeIndicada ? ['ESPECIALIDADE\nINDICADA'] : []),
       ];
 
   const numCols = headers.length;
@@ -2542,6 +3236,7 @@ const criarPlanilhaAbaNavegacao = (
           gradePrincipalFmt,
           dataPrincipalFmt,
           statusPrincipalFmt,
+          ...(incluirColunaEspecialidadeIndicada ? [row.classificacao_info?.especialidade_indicada || '—'] : []),
         ]);
         blocosPacientes.push({ startRow: rIdx, endRow: rIdx, indicePaciente: pacIdx });
       } else {
@@ -2662,6 +3357,7 @@ const criarPlanilhaAbaNavegacao = (
         { wch: 24 }, // Grade da Consulta EPO/APA (reduzida + quebra de linha)
         { wch: 16 }, // Data da Consulta EPO/APA
         { wch: 16 }, // Status da Consulta EPO/APA (reduzida + quebra de linha)
+        ...(incluirColunaEspecialidadeIndicada ? [{ wch: 26 }] : []),
       ];
 
   // Altura da Linha 1 (Título / Metadados / Filtros) e da Linha 2 (Cabeçalhos com quebra de linha)
@@ -2772,7 +3468,8 @@ const exportarTabelaExcel = () => {
     const definicoesAbasPorTabela: Record<string, Array<{
       nomeAba: string;
       nomeSubtabelaTitulo: string;
-      filtroSub: { subtabela: string; substatusAcao?: 'PENDENTES' | 'SOLICITADAS' };
+      filtroSub: { subtabela: string; substatusAcao?: SubstatusAcaoTipo };
+      incluirEspIndicada?: boolean;
     }>> = {
       T1_2: [
         {
@@ -2781,14 +3478,21 @@ const exportarTabelaExcel = () => {
           filtroSub: { subtabela: 'PRINCIPAL' }
         },
         {
-          nomeAba: 'Reagendar EPO - Pendentes',
-          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 1. Ações Pendentes (Check ainda não dado)',
-          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'PENDENTES' }
+          nomeAba: 'Reag. EPO - 1. Futuro',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 1. Reagendamento futuro',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'FUTURO' }
         },
         {
-          nomeAba: 'Reagendar EPO - Solicitadas',
-          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 2. Ações Solicitadas (Check dado)',
-          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'SOLICITADAS' }
+          nomeAba: 'Reag. EPO - 2. Imediato',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 2. Reagendamento imediato',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'PENDENTES' },
+          incluirEspIndicada: true,
+        },
+        {
+          nomeAba: 'Reag. EPO - 3. Solicitado',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta EPO — 3. Reagendamento solicitado',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'SOLICITADAS' },
+          incluirEspIndicada: true,
         },
         {
           nomeAba: 'Sem seguimento cirúrgico',
@@ -2825,14 +3529,21 @@ const exportarTabelaExcel = () => {
           filtroSub: { subtabela: 'PRINCIPAL' }
         },
         {
-          nomeAba: 'Reagendar APA - Pendentes',
-          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 1. Ações Pendentes (Check ainda não dado)',
-          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'PENDENTES' }
+          nomeAba: 'Reag. APA - 1. Futuro',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 1. Reagendamento futuro',
+          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'FUTURO' }
         },
         {
-          nomeAba: 'Reagendar APA - Solicitadas',
-          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 2. Ações Solicitadas (Check dado)',
-          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'SOLICITADAS' }
+          nomeAba: 'Reag. APA - 2. Imediato',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 2. Reagendamento imediato',
+          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'PENDENTES' },
+          incluirEspIndicada: true,
+        },
+        {
+          nomeAba: 'Reag. APA - 3. Solicitado',
+          nomeSubtabelaTitulo: 'Subtabela: Reagendar consulta APA — 3. Reagendamento solicitado',
+          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'SOLICITADAS' },
+          incluirEspIndicada: true,
         },
         {
           nomeAba: 'Sem seguimento cirúrgico',
@@ -2871,11 +3582,16 @@ const exportarTabelaExcel = () => {
 
     const abasParaExportar = definicoesAbasPorTabela[abaAtiva.value] || [];
     for (const defAba of abasParaExportar) {
-      const rowsSubFiltradas = baseRows.filter(r =>
+      const rowsSubFiltradasRaw = baseRows.filter(r =>
         aplicarFiltrosDaTela(r, abaAtiva.value, defAba.filtroSub)
       );
+      const rowsSubFiltradas = ordenarLinhasSubtabela(
+        rowsSubFiltradasRaw,
+        defAba.filtroSub.subtabela,
+        defAba.filtroSub.substatusAcao
+      );
       const tituloLinha1 = `${infoAba.estagioLabel} — ${infoAba.codigo}: ${infoAba.titulo} | ${defAba.nomeSubtabelaTitulo} | Exportado em: ${dataHoraExportacao} | Intervalo de dados: ${intervaloDados} | Filtro(s) aplicado(s): ${resumoFiltros}`;
-      const ws = criarPlanilhaAbaNavegacao(rowsSubFiltradas, abaAtiva.value, tituloLinha1);
+      const ws = criarPlanilhaAbaNavegacao(rowsSubFiltradas, abaAtiva.value, tituloLinha1, Boolean(defAba.incluirEspIndicada));
       XLSX.utils.book_append_sheet(wb, ws, defAba.nomeAba.substring(0, 31));
     }
   }
@@ -3050,6 +3766,9 @@ const salvarConfiguracao = async () => {
 };
 
 onMounted(() => {
+  if (perfisStore.perfis.length === 0) {
+    perfisStore.fetchPerfis();
+  }
   carregarPaineis(false);
 });
 </script>

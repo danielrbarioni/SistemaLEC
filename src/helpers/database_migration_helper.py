@@ -235,11 +235,26 @@ async def ensure_diagnosticos_lec_table(conn):
                 usuario_classificacao VARCHAR,
                 data_classificacao VARCHAR,
                 usuario_acao VARCHAR,
-                data_acao VARCHAR
+                data_acao VARCHAR,
+                substatus_reagendamento VARCHAR,
+                data_reagendamento_pendente VARCHAR,
+                especialidade_indicada VARCHAR
             );
         """))
         await conn.execute(text(
             "CREATE INDEX IF NOT EXISTS ix_navegacao_classificacoes_pac_codigo ON navegacao_classificacoes (pac_codigo);"
         ))
+        # Migração idempotente de novas colunas em bancos SQLite já existentes
+        res_cols = await conn.execute(text("PRAGMA table_info(navegacao_classificacoes);"))
+        colunas_existentes = {row[1] for row in res_cols.fetchall()}
+        for col_nome, col_tipo in (
+            ("substatus_reagendamento", "VARCHAR"),
+            ("data_reagendamento_pendente", "VARCHAR"),
+            ("especialidade_indicada", "VARCHAR"),
+        ):
+            if col_nome not in colunas_existentes:
+                await conn.execute(text(
+                    f"ALTER TABLE navegacao_classificacoes ADD COLUMN {col_nome} {col_tipo};"
+                ))
     except Exception as e:
         logger.error(f"Erro ao garantir tabela diagnosticos_lec: {e}")

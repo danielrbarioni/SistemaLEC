@@ -486,6 +486,62 @@
             </div>
           </div>
 
+          <!-- Bloco Jornada Pré-operatória: Transição Explícita (Saiu de ➔ Foi para) -->
+          <div
+            v-if="extrairTransicaoJornada(modalDetalhes.solic)"
+            class="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2 border-b border-indigo-200/80 pb-1.5">
+              <span class="text-[11px] font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
+                <span>🧭</span>
+                <span>Transição na Jornada Pré-operatória</span>
+              </span>
+              <span
+                v-if="extrairTransicaoJornada(modalDetalhes.solic)?.inferida"
+                class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-white text-indigo-700 border border-indigo-200"
+                title="Transição reconstruída a partir de registro histórico anterior"
+              >
+                Registro anterior
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <div class="bg-white/95 p-2.5 rounded-lg border border-slate-200 shadow-2xs">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-0.5">
+                  Saiu de
+                </span>
+                <span class="text-xs font-semibold text-slate-800 leading-snug block">
+                  {{ extrairTransicaoJornada(modalDetalhes.solic)?.origem }}
+                </span>
+              </div>
+
+              <div class="flex items-center justify-center">
+                <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-indigo-600 text-white font-bold text-sm shadow-xs">
+                  ➔
+                </span>
+              </div>
+
+              <div class="bg-white p-2.5 rounded-lg border-2 border-indigo-300 shadow-2xs">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block mb-0.5">
+                  Foi para
+                </span>
+                <span class="text-xs font-bold text-indigo-950 leading-snug block">
+                  {{ extrairTransicaoJornada(modalDetalhes.solic)?.destino }}
+                </span>
+              </div>
+            </div>
+
+            <div
+              v-if="extrairTransicaoJornada(modalDetalhes.solic)?.especialidadeIndicada"
+              class="pt-1 flex items-center gap-1.5 flex-wrap text-xs"
+            >
+              <span class="font-bold text-indigo-900">🏷️ Especialidade cirúrgica indicada:</span>
+              <span class="px-2 py-0.5 rounded-md font-bold bg-amber-50 text-amber-900 border border-amber-300">
+                {{ extrairTransicaoJornada(modalDetalhes.solic)?.especialidadeIndicada }}
+              </span>
+            </div>
+          </div>
+
           <!-- Bloco 2: Detalhes Específicos por Tipo de Ação -->
 
           <!-- CASO A: Edição de Procedimento (com lista de campos alterados estruturada) -->
@@ -1558,6 +1614,138 @@ const obterAlvoAcaoPerfis = (solic: any) => {
   return '';
 };
 
+const isAcaoJornada = (solic: any) => {
+  if (!solic) return false;
+  const origem = formatarOrigemMenu(solic.origem_menu);
+  const tipo = String(solic.tipo || '').toUpperCase();
+  return origem === 'Jornada Pré-operatória' || tipo.startsWith('NAV_');
+};
+
+const extrairTransicaoJornada = (solic: any): { origem: string; destino: string; especialidadeIndicada?: string; inferida?: boolean } | null => {
+  if (!isAcaoJornada(solic)) return null;
+  const detalhes = String(solic.detalhes || '');
+  const espMatch = detalhes.match(/(?:^|\n)\s*Especialidade cirúrgica indicada:\s*([^\n]+)/i);
+  const especialidadeIndicada = espMatch && espMatch[1] ? espMatch[1].trim().replace(/\.$/, '') : undefined;
+
+  // 1. Formato estruturado explícito: "Transição: <origem> ➔ <destino>"
+  const transMatch = detalhes.match(/(?:^|\n)\s*Transição:\s*([^\n]+?)\s*(?:➔|->)\s*([^\n]+)/i);
+  if (transMatch && transMatch[1] && transMatch[2]) {
+    return {
+      origem: transMatch[1].trim(),
+      destino: transMatch[2].trim(),
+      especialidadeIndicada,
+      inferida: false
+    };
+  }
+
+  // 2. Fallback seguro para registros históricos antigos (anteriores ao registro explícito de Transição)
+  const tipo = String(solic.tipo || '').toUpperCase();
+  const tabMatch =
+    detalhes.match(/\[(?:Jornada Pré-operatória|Navegação)\s*·\s*([^\]]+)\]/i) ||
+    detalhes.match(/na subtabela da\s+(Tabela\s+[^\n]+?)(?:\s+para\b|$)/i) ||
+    detalhes.match(/cancelada na\s+(Tabela\s+[^\n]+?)(?:\s+para\b|$)/i);
+  const tabProc = String(solic.procedimento || '').split('·')[0].trim();
+  const tabNome = (tabMatch?.[1] || (tabProc.startsWith('Tabela ') ? tabProc : '') || 'Jornada Pré-operatória').trim();
+
+  const labelMatch =
+    detalhes.match(/Classificação\s+'([^']+)'/i) ||
+    detalhes.match(/Ação\s+'([^']+)'/i) ||
+    detalhes.match(/classificação\/marcação de\s+'([^']+)'/i) ||
+    detalhes.match(/Solicitação pendente\s+'([^']+)'/i) ||
+    detalhes.match(/Desfez a classificação\s+'([^']+)'/i);
+  const labelCls = (labelMatch?.[1] || formatarTipo(tipo) || tipo).trim();
+
+  const isReagTriplo = tipo === 'NAV_REAGENDAR_EPO' || tipo === 'NAV_REAGENDAR_APA';
+  const subPend = isReagTriplo ? '2. Reagendamento imediato' : '1. Ações Pendentes';
+  const subConc = isReagTriplo
+    ? '3. Reagendamento solicitado'
+    : (tipo === 'NAV_AGENDAR_APA' ? '2. Ações Solicitadas' : '2. Ações Concluídas');
+
+  const detLow = detalhes.toLowerCase();
+
+  // 2a. Marcação de ação concluída/solicitada (Check)
+  if (solic.evento_tipo === 'RESPOSTA' || detLow.includes('marcada como solicitada') || detLow.includes('marcada como concluída')) {
+    return {
+      origem: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+      destino: `${tabNome} › Subtabela ${labelCls} › ${subConc}`,
+      especialidadeIndicada,
+      inferida: true
+    };
+  }
+
+  // 2b. Desfazer check (retornando para pendente)
+  if (detLow.includes('desfez a classificação/marcação') && detLow.includes('ações pendentes')) {
+    return {
+      origem: `${tabNome} › Subtabela ${labelCls} › ${subConc}`,
+      destino: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+      especialidadeIndicada,
+      inferida: true
+    };
+  }
+
+  // 2c. Cancelar solicitação pendente -> Lista Principal
+  if (detLow.includes('cancelou a solicitação') && detLow.includes('lista principal')) {
+    return {
+      origem: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+      destino: `${tabNome} › Lista Principal`,
+      especialidadeIndicada,
+      inferida: true
+    };
+  }
+
+  // 2d. Desfazer classificação -> Lista Principal
+  if (detLow.includes('desfez a classificação') && detLow.includes('lista principal')) {
+    if (tipo === 'NAV_REALIZADA_SEM_REGISTRO_AGHU') {
+      const origemProm = tabNome.includes('1.2')
+        ? 'Tabela 2 (EPO Realizada) › Lista Principal'
+        : (tabNome.includes('3.2') ? 'Tabela 4 (APA Realizada) › Lista Principal' : `${tabNome} › ${labelCls}`);
+      return {
+        origem: origemProm,
+        destino: `${tabNome} › Lista Principal`,
+        especialidadeIndicada,
+        inferida: true
+      };
+    }
+    return {
+      origem: `${tabNome} › Subtabela ${labelCls}`,
+      destino: `${tabNome} › Lista Principal`,
+      especialidadeIndicada,
+      inferida: true
+    };
+  }
+
+  // 2e. Classificação inicial (da Lista Principal)
+  if (detLow.includes('classificação') && (detLow.includes('registrada com pendência') || detLow.includes('executada diretamente'))) {
+    if (tipo === 'NAV_REALIZADA_SEM_REGISTRO_AGHU') {
+      const destProm = tabNome.includes('1.2')
+        ? 'Tabela 2 (EPO Realizada) › Lista Principal'
+        : (tabNome.includes('3.2') ? 'Tabela 4 (APA Realizada) › Lista Principal' : `${tabNome} › ${labelCls}`);
+      return {
+        origem: `${tabNome} › Lista Principal`,
+        destino: destProm,
+        especialidadeIndicada,
+        inferida: true
+      };
+    }
+    if (detLow.includes('registrada com pendência') || solic.evento_tipo === 'SOLICITACAO') {
+      return {
+        origem: `${tabNome} › Lista Principal`,
+        destino: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+        especialidadeIndicada,
+        inferida: true
+      };
+    }
+    return {
+      origem: `${tabNome} › Lista Principal`,
+      destino: `${tabNome} › Subtabela ${labelCls}`,
+      especialidadeIndicada,
+      inferida: true
+    };
+  }
+
+  return null;
+};
+
 const isAcaoProcedimento = (solic: any) => {
   if (!solic) return false;
   const t = (solic.tipo || '').toUpperCase();
@@ -1566,6 +1754,7 @@ const isAcaoProcedimento = (solic: any) => {
 
 const isAcaoEdicaoProcedimento = (solic: any) => {
   if (!solic) return false;
+  if (isAcaoJornada(solic)) return false;
   const t = (solic.tipo || '').toUpperCase();
   const ev = (solic.evento_tipo || '').toUpperCase();
   return t === 'EDITAR' || t === 'EDICAO' || ev === 'ALTERACAO' || ev === 'EDICAO' || (solic.detalhes && (solic.detalhes.includes('->') || solic.detalhes.includes('➔')));
