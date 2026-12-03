@@ -5,7 +5,9 @@ from fastapi.security import OAuth2PasswordRequestForm
 from starlette.concurrency import run_in_threadpool
 
 from ..auth.auth import auth_handler, JWT_EXP_HOURS, REFRESH_TOKEN_EXP_DAYS
+from ..models.refresh_token import RefreshToken
 from ..resources.database import get_app_db_session
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api", tags=["Authentication"])
@@ -43,6 +45,8 @@ async def login(
             secure=True, # Should be True in production with HTTPS
             max_age=REFRESH_TOKEN_EXP_DAYS * 24 * 60 * 60 # Convert days to seconds
         )
+
+    auth_handler.register_user_activity(user["username"])
 
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -96,8 +100,20 @@ async def logout(response: Response, request: Request, db: AsyncSession = Depend
     """
     Logs out the user by invalidating the refresh token and clearing the HttpOnly cookie.
     """
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        bearer_token = auth_header[7:].strip()
+        username_from_jwt = auth_handler.extract_username_from_token(bearer_token)
+        if username_from_jwt:
+            auth_handler.remove_user_activity(username_from_jwt)
+
     refresh_token = request.cookies.get("refresh_token")
     if refresh_token:
+        stmt = select(RefreshToken.user_id).where(RefreshToken.token == refresh_token)
+        res = await db.execute(stmt)
+        user_id_from_cookie = res.scalar_one_or_none()
+        if user_id_from_cookie:
+            auth_handler.remove_user_activity(user_id_from_cookie)
         await auth_handler.invalidate_refresh_token(refresh_token, db)
     
     response.delete_cookie(key="refresh_token", httponly=True, samesite="lax", secure=True)

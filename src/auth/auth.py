@@ -1,5 +1,6 @@
 import os
 import jwt
+import time
 from ldap3 import Server, Connection, ALL, SUBTREE, SIMPLE
 import re
 import secrets
@@ -163,8 +164,12 @@ class ActiveDirectoryAuthProvider(AuthProviderInterface):
 
 # --- AuthHandler Principal ---
 
+ACTIVE_USER_WINDOW_SECONDS = 15 * 60
+
+
 class AuthHandler:
     def __init__(self):
+        self._active_users: dict[str, float] = {}
         # Lógica de troca: decide qual provedor usar na inicialização
         if os.getenv("AD_URL"):
             print("INFO: Using Active Directory authentication.")
@@ -172,6 +177,41 @@ class AuthHandler:
         else:
             print("WARNING: AD environment variables not found. Using Mock authentication.")
             self.provider: AuthProviderInterface = MockAuthProvider()
+
+    def register_user_activity(self, username: str | None) -> None:
+        """Registra ou atualiza o timestamp da última atividade do usuário em memória."""
+        if not username:
+            return
+        key = str(username).strip().lower()
+        if key:
+            self._active_users[key] = time.monotonic()
+
+    def remove_user_activity(self, username: str | None) -> None:
+        """Remove imediatamente o usuário do rastreador de atividade (ex.: logout)."""
+        if not username:
+            return
+        key = str(username).strip().lower()
+        if key:
+            self._active_users.pop(key, None)
+
+    def get_active_users_count(self, window_seconds: int = ACTIVE_USER_WINDOW_SECONDS) -> int:
+        """Expurga registros inativos além da janela deslizante e retorna o total de usuários ativos."""
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        expired_users = [user for user, ts in self._active_users.items() if ts < cutoff]
+        for user in expired_users:
+            self._active_users.pop(user, None)
+        return len(self._active_users)
+
+    def extract_username_from_token(self, token: str | None) -> str | None:
+        """Extrai o username de um JWT sem registrar nova atividade (útil no logout)."""
+        if not token or not JWT_SECRET:
+            return None
+        try:
+            payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"], options={"verify_exp": False})
+            return payload.get("username") or payload.get("sub")
+        except jwt.InvalidTokenError:
+            return None
 
     def authenticate_user(self, username, password):
         # 1. Permitir login local do admin legado (Mock bypass)
@@ -316,6 +356,7 @@ class AuthHandler:
             if not JWT_SECRET:
                 raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="JWT_SECRET not configured")
             payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+            self.register_user_activity(payload.get("username") or payload.get("sub"))
             return payload
         except jwt.ExpiredSignatureError:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
