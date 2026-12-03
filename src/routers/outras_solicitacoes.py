@@ -30,6 +30,12 @@ CATEGORIAS_VALIDAS = {
     "SUBSTITUICAO_LEC": "Substituição LEC",
 }
 
+TIPOS_SUBSTITUTO_VALIDOS = {
+    "LEC": "Paciente da LEC (Aviso Cirúrgico no Sistema LEC)",
+    "URGENCIA": "Paciente em Solicitação de Urgência",
+    "INTERNADO": "Paciente em Solicitação de Internado",
+}
+
 TIPO_HISTORICO_POR_CATEGORIA_ACAO = {
     ("URGENCIA", "INCLUSAO"): "OUTRAS_INCLUSAO_URGENCIA",
     ("URGENCIA", "EXCLUSAO"): "OUTRAS_EXCLUSAO_URGENCIA",
@@ -557,6 +563,9 @@ def _serializar_outra_solicitacao(
         and not tem_exc_pendente
         and not tem_exc_aprovada
     )
+    dados_parsed = _parse_dados_json(obj.dados_json)
+    if obj.categoria == "SUBSTITUICAO_LEC" and "tipo_substituto" not in dados_parsed:
+        dados_parsed["tipo_substituto"] = "LEC"
     return {
         "id": obj.id,
         "categoria": obj.categoria,
@@ -576,11 +585,126 @@ def _serializar_outra_solicitacao(
         "perfil_resposta": obj.perfil_resposta or "",
         "data_resposta": obj.data_resposta,
         "justificativa_resposta": obj.justificativa_resposta or "",
-        "dados": _parse_dados_json(obj.dados_json),
+        "dados": dados_parsed,
         "tem_exclusao_pendente": tem_exc_pendente,
         "tem_exclusao_aprovada": tem_exc_aprovada,
         "pode_solicitar_exclusao": pode_solicitar_exclusao,
     }
+
+
+def _validar_e_normalizar_substituicao_lec(
+    dados_dict: Dict[str, Any],
+    dados_anteriores: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Valida e normaliza os campos de Substituição LEC para as 3 origens do paciente substituto:
+    - LEC (padrão retrocompatível): exige aviso_cirurgico_confirmado=True
+    - URGENCIA / INTERNADO: exige ciencia_solicitacao_complementar=True
+    """
+    justif_sub = str(dados_dict.get("observacoes") or "").strip()
+    if not justif_sub:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A justificativa da substituição é obrigatória.",
+        )
+
+    tipo_sub = str(dados_dict.get("tipo_substituto") or "LEC").strip().upper()
+    if tipo_sub not in TIPOS_SUBSTITUTO_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Origem do paciente substituto inválida. Utilize LEC, URGENCIA ou INTERNADO.",
+        )
+
+    dados_dict["tipo_substituto"] = tipo_sub
+    dados_dict["observacoes"] = justif_sub
+
+    if tipo_sub == "LEC":
+        if not bool(dados_dict.get("aviso_cirurgico_confirmado")):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Confirme que o paciente substituto da LEC já possui o Aviso Cirúrgico realizado no Sistema LEC.",
+            )
+        dados_dict["aviso_cirurgico_confirmado"] = True
+        dados_dict["ciencia_solicitacao_complementar"] = False
+        dados_dict.pop("solicitacao_complementar_id", None)
+        dados_dict.pop("solicitacao_complementar_categoria", None)
+    else:
+        alvo_lbl = "Urgência" if tipo_sub == "URGENCIA" else "Internado"
+        sol_comp_id = str(dados_dict.get("solicitacao_complementar_id") or "").strip()
+        if sol_comp_id:
+            # Vinculação direta a solicitação de Urgência/Internado pré-existente dispensa ciência de preenchimento futuro
+            dados_dict["aviso_cirurgico_confirmado"] = False
+            dados_dict["ciencia_solicitacao_complementar"] = False
+            dados_dict["solicitacao_complementar_id"] = sol_comp_id
+            dados_dict["solicitacao_complementar_categoria"] = tipo_sub
+        else:
+            if not bool(dados_dict.get("ciencia_solicitacao_complementar")):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"É obrigatório registrar ciência de que ainda será necessário preencher a Solicitação de {alvo_lbl} além de concluir a Substituição LEC.",
+                )
+            dados_dict["aviso_cirurgico_confirmado"] = False
+            dados_dict["ciencia_solicitacao_complementar"] = True
+
+            # Preserva eventual vínculo complementar existente apenas se o campo não foi explicitamente limpo
+            ant = dados_anteriores or {}
+            if "solicitacao_complementar_id" not in dados_dict and ant.get("solicitacao_complementar_id") and ant.get("solicitacao_complementar_categoria") == tipo_sub:
+                dados_dict["solicitacao_complementar_id"] = ant["solicitacao_complementar_id"]
+                dados_dict["solicitacao_complementar_categoria"] = ant["solicitacao_complementar_categoria"]
+            else:
+                dados_dict.pop("solicitacao_complementar_id", None)
+                dados_dict.pop("solicitacao_complementar_categoria", None)
+                dados_dict.pop("solicitacao_complementar_preexistente", None)
+
+    return dados_dict
+
+
+async def _validar_solicitacao_complementar_preexistente(
+    db: AsyncSession,
+    comp_id: str,
+    categoria_esperada: str,
+    substituto_prontuario: str,
+) -> OutraSolicitacao:
+    """Valida que uma solicitação de Urgência/Internado pré-existente pode ser vinculada à Substituição LEC."""
+    alvo_lbl = "Urgência" if categoria_esperada == "URGENCIA" else "Internado"
+    res = await db.execute(
+        select(OutraSolicitacao).where(
+            OutraSolicitacao.id == comp_id,
+            OutraSolicitacao.categoria == categoria_esperada,
+            OutraSolicitacao.acao == "INCLUSAO",
+            OutraSolicitacao.status.in_(["PENDENTE", "APROVADA"]),
+        )
+    )
+    comp_obj = res.scalar_one_or_none()
+    if not comp_obj:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A solicitação de {alvo_lbl} #{comp_id} não foi encontrada ou não está pendente/aprovada para vínculo.",
+        )
+
+    # Verifica se já sofreu exclusão aprovada
+    res_exc = await db.execute(
+        select(OutraSolicitacao.id).where(
+            OutraSolicitacao.solicitacao_origem_id == comp_obj.id,
+            OutraSolicitacao.acao == "EXCLUSAO",
+            OutraSolicitacao.status == "APROVADA",
+        )
+    )
+    if res_exc.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A solicitação de {alvo_lbl} #{comp_id} já foi excluída após aprovação e não pode ser vinculada.",
+        )
+
+    pront_sub_limpo = "".join(ch for ch in str(substituto_prontuario or "") if ch.isdigit()) or str(substituto_prontuario or "").strip()
+    pront_comp_limpo = "".join(ch for ch in str(comp_obj.prontuario or "") if ch.isdigit()) or str(comp_obj.prontuario or "").strip()
+    if pront_sub_limpo and pront_comp_limpo and pront_sub_limpo != pront_comp_limpo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A solicitação de {alvo_lbl} #{comp_id} pertence ao prontuário #{pront_comp_limpo}, diferente do paciente substituto informado (#{pront_sub_limpo}).",
+        )
+
+    return comp_obj
 
 
 class OutraSolicitacaoCreatePayload(BaseModel):
@@ -1428,6 +1552,77 @@ async def buscar_paciente_e_cirurgias_aghu(
     }
 
 
+@router.get("/existentes-por-prontuario", response_model=List[dict])
+async def listar_solicitacoes_existentes_por_prontuario(
+    categoria: str = Query(..., description="URGENCIA ou INTERNADO"),
+    prontuario: str = Query(..., description="Número do prontuário do paciente substituto"),
+    db: AsyncSession = Depends(get_app_db_session),
+    user_info: dict = Depends(auth_handler.decode_token),
+):
+    """
+    Consulta solicitações de inclusão (Urgência ou Internado) já existentes (PENDENTE ou APROVADA,
+    sem exclusão aprovada) para um prontuário, permitindo vinculação direta na Substituição LEC
+    sem exigir preenchimento duplicado nem redirecionamento.
+    """
+    _verificar_permissao_outras_solicitacoes(user_info)
+    cat = (categoria or "").strip().upper()
+    if cat not in ("URGENCIA", "INTERNADO"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Categoria deve ser URGENCIA ou INTERNADO.")
+
+    pront = "".join(ch for ch in str(prontuario or "") if ch.isdigit()) or str(prontuario or "").strip()
+    if not pront:
+        return []
+
+    stmt = (
+        select(OutraSolicitacao)
+        .where(
+            OutraSolicitacao.categoria == cat,
+            OutraSolicitacao.acao == "INCLUSAO",
+            OutraSolicitacao.prontuario == pront,
+            OutraSolicitacao.status.in_(["PENDENTE", "APROVADA"]),
+        )
+        .order_by(OutraSolicitacao.data_criacao.desc())
+    )
+    res = await db.execute(stmt)
+    rows = res.scalars().all()
+    if not rows:
+        return []
+
+    ids_rows = [r.id for r in rows]
+    res_excs = await db.execute(
+        select(OutraSolicitacao.solicitacao_origem_id).where(
+            OutraSolicitacao.solicitacao_origem_id.in_(ids_rows),
+            OutraSolicitacao.acao == "EXCLUSAO",
+            OutraSolicitacao.status == "APROVADA",
+        )
+    )
+    excluidas_ids = {x for x in res_excs.scalars().all() if x}
+
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        if r.id in excluidas_ids:
+            continue
+        d = _parse_dados_json(r.dados_json)
+        cir = d.get("cirurgia") if isinstance(d.get("cirurgia"), dict) else {}
+        out.append({
+            "id": r.id,
+            "categoria": r.categoria,
+            "categoria_label": CATEGORIAS_VALIDAS.get(r.categoria, r.categoria),
+            "status": r.status,
+            "prontuario": r.prontuario,
+            "nome_paciente": r.nome_paciente,
+            "especialidade": r.especialidade or "",
+            "procedimento": r.procedimento or "",
+            "data_criacao": r.data_criacao,
+            "data_cirurgia": cir.get("data_cirurgia") or "",
+            "hora_inicio": cir.get("hora_inicio") or "",
+            "unidade_cirurgica_nome": cir.get("unidade_cirurgica_nome") or "",
+            "carater_atendimento_label": cir.get("carater_atendimento_label") or "",
+            "substituicao_origem_id": d.get("substituicao_origem_id") or "",
+        })
+    return out
+
+
 @router.get("", response_model=List[dict])
 async def listar_outras_solicitacoes(
     categoria: Optional[str] = Query(None, description="Filtra por URGENCIA, INTERNADO ou SUBSTITUICAO_LEC"),
@@ -1468,23 +1663,46 @@ async def criar_outra_solicitacao(
     if not pront:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Prontuário é obrigatório.")
 
-    dados_dict = payload.dados if isinstance(payload.dados, dict) else {}
+    dados_dict = dict(payload.dados) if isinstance(payload.dados, dict) else {}
     esp_final = (payload.especialidade or "").strip()
     proc_final = (payload.procedimento or "").strip()
+    substituicao_origem_obj: Optional[OutraSolicitacao] = None
+    complementar_preexistente_obj: Optional[OutraSolicitacao] = None
 
     if cat == "SUBSTITUICAO_LEC":
-        justif_sub = str(dados_dict.get("observacoes") or "").strip()
-        if not justif_sub:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A justificativa da substituição é obrigatória.",
+        _validar_e_normalizar_substituicao_lec(dados_dict)
+        if dados_dict.get("tipo_substituto") in ("URGENCIA", "INTERNADO") and dados_dict.get("solicitacao_complementar_id"):
+            complementar_preexistente_obj = await _validar_solicitacao_complementar_preexistente(
+                db=db,
+                comp_id=str(dados_dict["solicitacao_complementar_id"]),
+                categoria_esperada=str(dados_dict["tipo_substituto"]),
+                substituto_prontuario=str(dados_dict.get("substituto_prontuario") or ""),
             )
+            dados_dict["solicitacao_complementar_id"] = complementar_preexistente_obj.id
+            dados_dict["solicitacao_complementar_categoria"] = complementar_preexistente_obj.categoria
+            dados_dict["solicitacao_complementar_preexistente"] = True
     elif cat in ("URGENCIA", "INTERNADO"):
         schema_ativo = await _obter_schema_formulario_ativo(db)
         resumo_derivado = _validar_e_enriquecer_inclusao_aghu(cat, dados_dict, schema_ativo)
         if resumo_derivado:
             esp_final = resumo_derivado.get("especialidade") or esp_final
             proc_final = resumo_derivado.get("procedimento") or proc_final
+
+        sub_origem_id = str(dados_dict.get("substituicao_origem_id") or "").strip()
+        if sub_origem_id:
+            res_sub = await db.execute(
+                select(OutraSolicitacao).where(
+                    OutraSolicitacao.id == sub_origem_id,
+                    OutraSolicitacao.categoria == "SUBSTITUICAO_LEC",
+                )
+            )
+            substituicao_origem_obj = res_sub.scalar_one_or_none()
+            if substituicao_origem_obj:
+                dados_dict["substituicao_origem_id"] = substituicao_origem_obj.id
+                dados_dict["substituicao_predecessor_prontuario"] = substituicao_origem_obj.prontuario
+                dados_dict["substituicao_predecessor_nome"] = substituicao_origem_obj.nome_paciente
+            else:
+                dados_dict.pop("substituicao_origem_id", None)
 
     acao = "SUBSTITUICAO" if cat == "SUBSTITUICAO_LEC" else "INCLUSAO"
     username = str(user_info.get("username") or user_info.get("sub") or "admin").strip()
@@ -1508,6 +1726,19 @@ async def criar_outra_solicitacao(
     )
     db.add(obj)
 
+    if substituicao_origem_obj is not None:
+        sub_dados = _parse_dados_json(substituicao_origem_obj.dados_json)
+        sub_dados["solicitacao_complementar_id"] = novo_id
+        sub_dados["solicitacao_complementar_categoria"] = cat
+        substituicao_origem_obj.dados_json = json.dumps(sub_dados, ensure_ascii=False)
+
+    if complementar_preexistente_obj is not None:
+        comp_dados = _parse_dados_json(complementar_preexistente_obj.dados_json)
+        comp_dados["substituicao_origem_id"] = novo_id
+        comp_dados["substituicao_predecessor_prontuario"] = pront
+        comp_dados["substituicao_predecessor_nome"] = obj.nome_paciente
+        complementar_preexistente_obj.dados_json = json.dumps(comp_dados, ensure_ascii=False)
+
     cat_label = CATEGORIAS_VALIDAS[cat]
     tipo_hist = TIPO_HISTORICO_POR_CATEGORIA_ACAO.get((cat, acao), f"OUTRAS_{cat}")
     cod_pront_int = int(pront) if pront.isdigit() else 0
@@ -1515,19 +1746,28 @@ async def criar_outra_solicitacao(
     if cat == "SUBSTITUICAO_LEC":
         sub_pront = dados_dict.get("substituto_prontuario") or "—"
         sub_nome = dados_dict.get("substituto_nome") or "—"
+        tipo_sub = dados_dict.get("tipo_substituto") or "LEC"
+        tipo_sub_lbl = TIPOS_SUBSTITUTO_VALIDOS.get(tipo_sub, tipo_sub)
+        vinc_pre_txt = (
+            f" · Vinculada à {CATEGORIAS_VALIDAS.get(complementar_preexistente_obj.categoria, complementar_preexistente_obj.categoria)} pré-existente #{complementar_preexistente_obj.id}"
+            if complementar_preexistente_obj
+            else ""
+        )
         proc_desc = obj.procedimento or "Sem procedimento agendado no AGHU"
         esp_desc = obj.especialidade or "—"
         detalhes_hist = (
             f"[Outras Solicitações · {cat_label}] Solicitou substituição (#{novo_id}): "
             f"Substituído #{pront} ({obj.nome_paciente}) | Procedimento: {proc_desc} ({esp_desc}) "
-            f"➔ Substituto #{sub_pront} ({sub_nome})."
+            f"➔ Substituto #{sub_pront} ({sub_nome}) [{tipo_sub_lbl}{vinc_pre_txt}]."
         )
     else:
         cir_d = dados_dict.get("cirurgia") if isinstance(dados_dict.get("cirurgia"), dict) else {}
         carater_lbl = cir_d.get("carater_atendimento_label") or ""
         unid_lbl = cir_d.get("unidade_cirurgica_nome") or ""
         dt_lbl = f"{cir_d.get('data_cirurgia') or ''} {cir_d.get('hora_inicio') or ''}".strip()
+        ref_sub_txt = f"Ref. Substituição LEC #{substituicao_origem_obj.id}" if substituicao_origem_obj else ""
         extras_hist = " · ".join([x for x in [
+            ref_sub_txt,
             f"Caráter: {carater_lbl}" if carater_lbl else "",
             f"Unidade: {unid_lbl}" if unid_lbl else "",
             f"Data/Hora: {dt_lbl}" if dt_lbl else "",
@@ -1587,22 +1827,47 @@ async def editar_outra_solicitacao(
     if payload.procedimento is not None:
         obj.procedimento = payload.procedimento.strip()
     if payload.dados is not None:
+        dados_anteriores = _parse_dados_json(obj.dados_json)
+        dados_novos = dict(payload.dados)
         if obj.categoria == "SUBSTITUICAO_LEC":
-            justif_sub = str(payload.dados.get("observacoes") or "").strip()
-            if not justif_sub:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="A justificativa da substituição é obrigatória.",
+            _validar_e_normalizar_substituicao_lec(dados_novos, dados_anteriores=dados_anteriores)
+            old_comp_id = str(dados_anteriores.get("solicitacao_complementar_id") or "").strip()
+            new_comp_id = str(dados_novos.get("solicitacao_complementar_id") or "").strip()
+            if new_comp_id and dados_novos.get("tipo_substituto") in ("URGENCIA", "INTERNADO"):
+                comp_edit_obj = await _validar_solicitacao_complementar_preexistente(
+                    db=db,
+                    comp_id=new_comp_id,
+                    categoria_esperada=str(dados_novos["tipo_substituto"]),
+                    substituto_prontuario=str(dados_novos.get("substituto_prontuario") or ""),
                 )
+                comp_edit_dados = _parse_dados_json(comp_edit_obj.dados_json)
+                comp_edit_dados["substituicao_origem_id"] = obj.id
+                comp_edit_dados["substituicao_predecessor_prontuario"] = obj.prontuario
+                comp_edit_dados["substituicao_predecessor_nome"] = obj.nome_paciente
+                comp_edit_obj.dados_json = json.dumps(comp_edit_dados, ensure_ascii=False)
+            if old_comp_id and old_comp_id != new_comp_id:
+                res_old_c = await db.execute(select(OutraSolicitacao).where(OutraSolicitacao.id == old_comp_id))
+                old_c_obj = res_old_c.scalar_one_or_none()
+                if old_c_obj:
+                    old_c_dados = _parse_dados_json(old_c_obj.dados_json)
+                    if old_c_dados.get("substituicao_origem_id") == obj.id:
+                        old_c_dados.pop("substituicao_origem_id", None)
+                        old_c_dados.pop("substituicao_predecessor_prontuario", None)
+                        old_c_dados.pop("substituicao_predecessor_nome", None)
+                        old_c_obj.dados_json = json.dumps(old_c_dados, ensure_ascii=False)
         elif obj.categoria in ("URGENCIA", "INTERNADO"):
             schema_ativo = await _obter_schema_formulario_ativo(db)
-            resumo_derivado = _validar_e_enriquecer_inclusao_aghu(obj.categoria, payload.dados, schema_ativo)
+            resumo_derivado = _validar_e_enriquecer_inclusao_aghu(obj.categoria, dados_novos, schema_ativo)
             if resumo_derivado:
                 if resumo_derivado.get("especialidade"):
                     obj.especialidade = resumo_derivado["especialidade"]
                 if resumo_derivado.get("procedimento"):
                     obj.procedimento = resumo_derivado["procedimento"]
-        obj.dados_json = json.dumps(payload.dados, ensure_ascii=False)
+            # Preserva vínculo com Substituição LEC se já existir no registro original
+            for k_vinc in ("substituicao_origem_id", "substituicao_predecessor_prontuario", "substituicao_predecessor_nome"):
+                if not dados_novos.get(k_vinc) and dados_anteriores.get(k_vinc):
+                    dados_novos[k_vinc] = dados_anteriores[k_vinc]
+        obj.dados_json = json.dumps(dados_novos, ensure_ascii=False)
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     obj.data_atualizacao = now_str

@@ -84,6 +84,34 @@
           </div>
         </div>
 
+        <!-- Banner de Continuidade de Substituição LEC -->
+        <div
+          v-if="!editandoId && vinculoSubstituicao.id"
+          class="p-3.5 rounded-xl bg-purple-50 border-2 border-purple-300 text-xs text-purple-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
+        >
+          <div class="flex items-start space-x-2.5">
+            <span class="text-base leading-none">🔗</span>
+            <div class="space-y-0.5">
+              <div class="font-extrabold text-sm text-purple-900">
+                Continuidade da Substituição LEC #{{ vinculoSubstituicao.id }}
+              </div>
+              <p class="leading-relaxed">
+                Complete e envie esta <strong>Solicitação de {{ tituloCategoria }}</strong> para o paciente substituto
+                <strong v-if="vinculoSubstituicao.prontuario" class="font-mono">#{{ vinculoSubstituicao.prontuario }}</strong>.
+                Ao concluir, o sistema manterá alerta pendente ativo nos dois submenus (<strong>Substituição LEC</strong> e <strong>{{ tituloCategoria }}</strong>).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="desvincularSubstituicao"
+            class="px-2.5 py-1 rounded-lg bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-[11px] font-bold cursor-pointer self-start sm:self-center shrink-0"
+            title="Remove o vínculo com esta Substituição LEC caso queira fazer uma solicitação avulsa"
+          >
+            ✕ Desvincular
+          </button>
+        </div>
+
         <div v-if="carregandoOpcoes && unidadesCirurgicas.length === 0" class="flex justify-center py-8">
           <LoadingIndicator />
         </div>
@@ -1324,6 +1352,9 @@
                   >
                     {{ item.status }}
                   </span>
+                  <span v-if="item.dados?.substituicao_origem_id" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-300">
+                    🔗 Ref. Substituição LEC #{{ item.dados.substituicao_origem_id }}
+                  </span>
                   <span v-if="item.solicitacao_origem_id" class="text-[11px] font-mono text-rose-700 font-semibold">
                     Ref. Aprovada #{{ item.solicitacao_origem_id }}
                   </span>
@@ -1730,6 +1761,17 @@
         </div>
 
         <div v-if="modalDetalhes.item.dados?.schema_versao === 2" class="space-y-4 text-xs">
+          <div
+            v-if="modalDetalhes.item.dados?.substituicao_origem_id"
+            class="p-3 rounded-xl bg-purple-50 border border-purple-200 text-purple-950 text-xs flex items-center gap-2 flex-wrap"
+          >
+            <span class="font-extrabold">🔗 Vinculada à Substituição LEC #{{ modalDetalhes.item.dados.substituicao_origem_id }}</span>
+            <span v-if="modalDetalhes.item.dados?.substituicao_predecessor_prontuario">
+              — Substituindo paciente LEC <strong class="font-mono">#{{ modalDetalhes.item.dados.substituicao_predecessor_prontuario }}</strong>
+              <span v-if="modalDetalhes.item.dados?.substituicao_predecessor_nome"> ({{ modalDetalhes.item.dados.substituicao_predecessor_nome }})</span>
+            </span>
+          </div>
+
           <!-- Bloco 1 -->
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
             <div class="font-extrabold text-indigo-900 uppercase text-[11px]">1. Cirurgia e Paciente</div>
@@ -1936,6 +1978,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import api from '../services/api';
 import Card from '../components/Card.vue';
@@ -1949,6 +1992,8 @@ const props = defineProps<{
   categoria: 'URGENCIA' | 'INTERNADO';
 }>();
 
+const route = useRoute();
+const router = useRouter();
 const toast = useToast();
 const perfisStore = usePerfisStore();
 const authStore = useAuthStore();
@@ -1971,6 +2016,7 @@ const solicitacoes = ref<any[]>([]);
 const subAbaAtiva = ref<'PENDENTES' | 'CONCLUIDAS'>('PENDENTES');
 const filtroBusca = ref('');
 const editandoId = ref<string | null>(null);
+const vinculoSubstituicao = ref<{ id: string; prontuario: string }>({ id: '', prontuario: '' });
 
 // Catálogos dinâmicos do AGHU
 const unidadesCirurgicas = ref<any[]>([]);
@@ -2992,7 +3038,7 @@ const montarPayloadDados = () => {
   const orig = opcoesOrigem.value.find((o: any) => o.codigo === cirurgia.value.origem_paciente);
   const car = opcoesCaraterPermitidas.value.find((c: any) => c.codigo === cirurgia.value.carater_atendimento);
 
-  return {
+  const payloadDados: Record<string, any> = {
     schema_versao: 2,
     paciente: { ...paciente.value },
     cirurgia: {
@@ -3013,6 +3059,10 @@ const montarPayloadDados = () => {
     solicitacoes_especiais: solicitacoesEspeciaisLista.value.map(s => ({ ...s })),
     observacoes: observacoes.value.trim(),
   };
+  if (vinculoSubstituicao.value.id) {
+    payloadDados.substituicao_origem_id = vinculoSubstituicao.value.id;
+  }
+  return payloadDados;
 };
 
 const tentarEnviarSolicitacao = async () => {
@@ -3043,13 +3093,19 @@ const executarEnvioSolicitacao = async () => {
       dados: dadosEstruturados,
     };
 
+    const idSubVinculada = !editandoId.value ? vinculoSubstituicao.value.id : '';
     if (editandoId.value) {
       await api.put(`/api/outras-solicitacoes/${editandoId.value}`, body);
       toast.success(`Solicitação #${editandoId.value} atualizada com sucesso!`);
     } else {
       await api.post('/api/outras-solicitacoes', body);
-      toast.success(`Solicitação de Inclusão (${tituloCategoria.value}) enviada com sucesso!`);
+      if (idSubVinculada) {
+        toast.success(`Solicitação de ${tituloCategoria.value} concluída e vinculada à Substituição LEC #${idSubVinculada}! Alertas pendentes ativos em ambos os submenus.`);
+      } else {
+        toast.success(`Solicitação de Inclusão (${tituloCategoria.value}) enviada com sucesso!`);
+      }
     }
+    desvincularSubstituicao();
     resetarFormulario();
     await recarregarTudo();
   } catch (error: any) {
@@ -3096,11 +3152,33 @@ const resetarFormulario = () => {
   observacoes.value = '';
 };
 
+const desvincularSubstituicao = () => {
+  vinculoSubstituicao.value = { id: '', prontuario: '' };
+  if (route.query.origem_substituicao || route.query.prontuario) {
+    router.replace({ path: route.path });
+  }
+};
+
+const aplicarContextoSubstituicaoDaRota = async () => {
+  const origemId = String(route.query.origem_substituicao || '').trim();
+  const prontQuery = String(route.query.prontuario || '').trim();
+  if (!origemId || editandoId.value) return;
+  vinculoSubstituicao.value = { id: origemId, prontuario: prontQuery };
+  if (prontQuery) {
+    const clean = prontQuery.replace(/\D/g, '') || prontQuery;
+    if (clean !== ultimoProntuarioBuscado.value || !paciente.value.nome) {
+      paciente.value.prontuario = clean;
+      await buscarPacienteAghu(false);
+    }
+  }
+};
+
 const cancelarEdicao = () => {
   resetarFormulario();
 };
 
 const limparFormulario = () => {
+  desvincularSubstituicao();
   resetarFormulario();
   toast.info('Formulário limpo.');
 };
@@ -3110,6 +3188,10 @@ const iniciarEdicao = async (item: any) => {
   editandoId.value = item.id;
 
   const d = item.dados || {};
+  vinculoSubstituicao.value = {
+    id: d.substituicao_origem_id || '',
+    prontuario: '',
+  };
   if (d.schema_versao === 2) {
     const c = d.cirurgia || {};
     cirurgia.value = {
@@ -3316,14 +3398,26 @@ const confirmarSolicitarExclusao = async () => {
   }
 };
 
-watch(() => props.categoria, () => {
+watch(() => props.categoria, async () => {
   resetarFormulario();
+  vinculoSubstituicao.value = { id: '', prontuario: '' };
   subAbaAtiva.value = 'PENDENTES';
   filtroBusca.value = '';
-  recarregarTudo();
+  await recarregarTudo();
+  await aplicarContextoSubstituicaoDaRota();
 });
 
-onMounted(() => {
-  recarregarTudo();
+watch(
+  () => [route.query.origem_substituicao, route.query.prontuario],
+  ([orig]) => {
+    if (orig && !editandoId.value) {
+      aplicarContextoSubstituicaoDaRota();
+    }
+  }
+);
+
+onMounted(async () => {
+  await recarregarTudo();
+  await aplicarContextoSubstituicaoDaRota();
 });
 </script>

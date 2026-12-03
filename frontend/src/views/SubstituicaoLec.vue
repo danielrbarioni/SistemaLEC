@@ -12,7 +12,7 @@
           </span>
         </div>
         <p class="text-xs text-gray-500 mt-1">
-          Solicite a substituição de um paciente agendado por outro paciente cujo procedimento já possui Aviso Cirúrgico realizado no Sistema LEC.
+          Solicite a substituição de um paciente agendado da LEC por outro paciente da LEC (com Aviso Cirúrgico no Sistema LEC) ou por paciente em solicitação de Urgência ou de Internado.
         </p>
       </div>
 
@@ -63,20 +63,20 @@
           </div>
         </div>
 
-        <!-- Aviso em Destaque: Aviso Cirúrgico obrigatório no Sistema LEC -->
+        <!-- Aviso em Destaque sobre as origens possíveis do paciente substituto -->
         <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 flex items-start space-x-2.5">
           <span class="text-base leading-none">ℹ️</span>
           <div>
-            <strong>Pré-requisito importante:</strong> o procedimento do <strong>paciente substituto</strong> já deve ter tido o <strong>Aviso Cirúrgico</strong> devidamente preenchido no <strong>Sistema LEC</strong> antes de solicitar a substituição.
+            <strong>Como funciona:</strong> o <strong>paciente a ser substituído</strong> deve estar na <strong>LEC</strong>. O <strong>paciente substituto</strong> pode ser outro paciente da <strong>LEC</strong> (caso principal, exigindo Aviso Cirúrgico já preenchido no Sistema LEC) ou um paciente em solicitação de <strong>Urgência</strong> ou de <strong>Internado</strong> (nestes dois casos, após concluir esta solicitação você será redirecionado automaticamente para preencher também a solicitação complementar).
           </div>
         </div>
 
         <form @submit.prevent="enviarSolicitacao" class="space-y-5">
-          <!-- BLOCO 1: Paciente a ser Substituído (Predecessor) -->
+          <!-- BLOCO 1: Paciente a ser Substituído (Predecessor da LEC) -->
           <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div class="flex items-center space-x-2">
               <span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold uppercase">1</span>
-              <h3 class="text-sm font-bold text-slate-900">Paciente a ser Substituído (Predecessor)</h3>
+              <h3 class="text-sm font-bold text-slate-900">Paciente a ser Substituído (Predecessor — LEC)</h3>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -223,15 +223,113 @@
           </div>
 
           <!-- BLOCO 2: Paciente Substituto -->
-          <div class="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+          <div
+            class="p-4 rounded-xl border space-y-3 transition-colors"
+            :class="form.tipo_substituto === 'URGENCIA'
+              ? 'bg-rose-50/40 border-rose-200'
+              : (form.tipo_substituto === 'INTERNADO'
+                  ? 'bg-sky-50/50 border-sky-200'
+                  : 'bg-emerald-50/50 border-emerald-200')"
+          >
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center space-x-2">
-                <span class="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-extrabold uppercase">2</span>
-                <h3 class="text-sm font-bold text-emerald-950">Paciente Substituto</h3>
+                <span
+                  class="px-2 py-0.5 rounded text-white text-[10px] font-extrabold uppercase"
+                  :class="form.tipo_substituto === 'URGENCIA'
+                    ? 'bg-rose-700'
+                    : (form.tipo_substituto === 'INTERNADO' ? 'bg-sky-700' : 'bg-emerald-700')"
+                >2</span>
+                <h3
+                  class="text-sm font-bold"
+                  :class="form.tipo_substituto === 'URGENCIA'
+                    ? 'text-rose-950'
+                    : (form.tipo_substituto === 'INTERNADO' ? 'text-sky-950' : 'text-emerald-950')"
+                >
+                  Paciente Substituto
+                </h3>
               </div>
-              <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
-                ✓ Aviso Cirúrgico já deve estar feito no Sistema LEC
+              <span
+                class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border"
+                :class="form.tipo_substituto === 'URGENCIA'
+                  ? 'bg-rose-100 text-rose-900 border-rose-300'
+                  : (form.tipo_substituto === 'INTERNADO'
+                      ? 'bg-sky-100 text-sky-900 border-sky-300'
+                      : 'bg-emerald-100 text-emerald-900 border-emerald-300')"
+              >
+                {{ form.tipo_substituto === 'URGENCIA'
+                  ? '🚨 Substituto em Solicitação de Urgência'
+                  : (form.tipo_substituto === 'INTERNADO'
+                      ? '🏥 Substituto em Solicitação de Internado'
+                      : '✓ Aviso Cirúrgico já deve estar feito no Sistema LEC') }}
               </span>
+            </div>
+
+            <!-- Seletor da Origem do Paciente Substituto -->
+            <div class="space-y-1.5">
+              <label class="form-label font-semibold text-xs text-slate-800">
+                Origem do Paciente Substituto <span class="text-red-500">*</span>
+              </label>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <label
+                  class="p-2.5 rounded-xl border-2 cursor-pointer transition flex items-start space-x-2.5 bg-white"
+                  :class="form.tipo_substituto === 'LEC'
+                    ? 'border-emerald-600 bg-emerald-50/70 shadow-xs'
+                    : 'border-slate-200 hover:border-emerald-300'"
+                >
+                  <input
+                    type="radio"
+                    name="tipoSubstituto"
+                    value="LEC"
+                    v-model="form.tipo_substituto"
+                    @change="onChangeTipoSubstituto"
+                    class="mt-0.5 h-4 w-4 text-emerald-600"
+                  />
+                  <div class="text-xs leading-snug">
+                    <div class="font-extrabold text-emerald-950">Paciente da LEC <span class="text-[10px] font-semibold text-emerald-700">(Principal)</span></div>
+                    <div class="text-[10.5px] text-gray-600 mt-0.5">Aviso Cirúrgico já realizado no Sistema LEC.</div>
+                  </div>
+                </label>
+
+                <label
+                  class="p-2.5 rounded-xl border-2 cursor-pointer transition flex items-start space-x-2.5 bg-white"
+                  :class="form.tipo_substituto === 'URGENCIA'
+                    ? 'border-rose-600 bg-rose-50/70 shadow-xs'
+                    : 'border-slate-200 hover:border-rose-300'"
+                >
+                  <input
+                    type="radio"
+                    name="tipoSubstituto"
+                    value="URGENCIA"
+                    v-model="form.tipo_substituto"
+                    @change="onChangeTipoSubstituto"
+                    class="mt-0.5 h-4 w-4 text-rose-600"
+                  />
+                  <div class="text-xs leading-snug">
+                    <div class="font-extrabold text-rose-950">Paciente em Solicitação de Urgência</div>
+                    <div class="text-[10.5px] text-gray-600 mt-0.5">Redireciona para preencher a Solicitação de Urgência.</div>
+                  </div>
+                </label>
+
+                <label
+                  class="p-2.5 rounded-xl border-2 cursor-pointer transition flex items-start space-x-2.5 bg-white"
+                  :class="form.tipo_substituto === 'INTERNADO'
+                    ? 'border-sky-600 bg-sky-50/70 shadow-xs'
+                    : 'border-slate-200 hover:border-sky-300'"
+                >
+                  <input
+                    type="radio"
+                    name="tipoSubstituto"
+                    value="INTERNADO"
+                    v-model="form.tipo_substituto"
+                    @change="onChangeTipoSubstituto"
+                    class="mt-0.5 h-4 w-4 text-sky-600"
+                  />
+                  <div class="text-xs leading-snug">
+                    <div class="font-extrabold text-sky-950">Paciente em Solicitação de Internado</div>
+                    <div class="text-[10.5px] text-gray-600 mt-0.5">Redireciona para preencher a Solicitação de Internado.</div>
+                  </div>
+                </label>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -304,9 +402,112 @@
               ⚠️ {{ erroSubstituto }}
             </div>
 
-            <!-- Confirmação do Aviso Cirúrgico no Sistema LEC + Justificativa Obrigatória -->
-            <div class="pt-2 border-t border-emerald-200 space-y-2.5">
-              <label class="flex items-start space-x-2.5 p-2.5 rounded-lg bg-white border border-emerald-300 cursor-pointer">
+            <!-- Detecção automática de Solicitações de Urgência/Internado pré-existentes para o paciente substituto -->
+            <div v-if="form.tipo_substituto !== 'LEC' && buscandoComplementaresExistentes" class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center space-x-2">
+              <span>⏳</span>
+              <span>Verificando se já existe Solicitação de {{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }} cadastrada para este paciente substituto...</span>
+            </div>
+
+            <div
+              v-else-if="form.tipo_substituto !== 'LEC' && solicitacoesComplementaresExistentes.length > 0"
+              class="p-3.5 rounded-xl bg-indigo-50/80 border-2 border-indigo-300 space-y-2.5 text-xs"
+            >
+              <div class="flex items-start space-x-2 text-indigo-950">
+                <span class="text-base leading-none">🔎</span>
+                <div class="space-y-0.5">
+                  <div class="font-extrabold">
+                    {{ solicitacoesComplementaresExistentes.length === 1
+                      ? `Já existe 1 Solicitação de ${form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado'} cadastrada para este paciente!`
+                      : `Já existem ${solicitacoesComplementaresExistentes.length} Solicitações de ${form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado'} cadastradas para este paciente!` }}
+                  </div>
+                  <p class="text-[11px] text-indigo-900 leading-snug">
+                    Selecione abaixo a solicitação já enviada para <strong>vincular diretamente</strong> (sem redirecionamento e sem duplicar o cadastro), ou escolha preencher uma nova solicitação caso se trate de outro procedimento/data:
+                  </p>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <label
+                  v-for="sol in solicitacoesComplementaresExistentes"
+                  :key="sol.id"
+                  class="p-2.5 rounded-lg border-2 bg-white cursor-pointer transition flex items-start space-x-2.5"
+                  :class="modoSolicitacaoComplementar === 'EXISTENTE' && solicitacaoComplementarSelecionadaId === sol.id
+                    ? 'border-indigo-600 bg-indigo-50/40 shadow-2xs'
+                    : 'border-slate-200 hover:border-indigo-300'"
+                >
+                  <input
+                    type="radio"
+                    name="escolhaComplementar"
+                    :checked="modoSolicitacaoComplementar === 'EXISTENTE' && solicitacaoComplementarSelecionadaId === sol.id"
+                    @change="selecionarComplementarExistente(sol.id)"
+                    class="mt-0.5 h-4 w-4 text-indigo-600"
+                  />
+                  <div class="flex-1 min-w-0 space-y-0.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-mono font-extrabold text-indigo-900 bg-indigo-100 px-1.5 py-0.5 rounded text-[10.5px]">
+                        #{{ sol.id }}
+                      </span>
+                      <span
+                        class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase border"
+                        :class="getStatusBadgeClass(sol.status)"
+                      >
+                        {{ sol.status }}
+                      </span>
+                      <span v-if="sol.carater_atendimento_label" class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        {{ sol.carater_atendimento_label }}
+                      </span>
+                      <span
+                        v-if="sol.substituicao_origem_id && sol.substituicao_origem_id !== editandoId"
+                        class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-100 text-amber-900 border border-amber-300"
+                      >
+                        Já vinculada à Substituição #{{ sol.substituicao_origem_id }}
+                      </span>
+                    </div>
+                    <div class="font-bold text-gray-900 leading-snug">
+                      {{ sol.procedimento || 'Procedimento não informado' }}
+                    </div>
+                    <div class="text-[11px] text-gray-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span v-if="sol.especialidade"><strong>Esp.:</strong> {{ sol.especialidade }}</span>
+                      <span v-if="sol.data_cirurgia" class="font-mono">
+                        📅 {{ formatarData(sol.data_cirurgia) }}{{ sol.hora_inicio ? ` às ${sol.hora_inicio}` : '' }}
+                      </span>
+                      <span v-if="sol.unidade_cirurgica_nome">{{ sol.unidade_cirurgica_nome }}</span>
+                      <span class="text-gray-400">Enviada em {{ formatarDataHora(sol.data_criacao) }}</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label
+                  class="p-2.5 rounded-lg border-2 bg-white cursor-pointer transition flex items-start space-x-2.5"
+                  :class="modoSolicitacaoComplementar === 'NOVA'
+                    ? 'border-amber-500 bg-amber-50/50 shadow-2xs'
+                    : 'border-slate-200 hover:border-amber-300'"
+                >
+                  <input
+                    type="radio"
+                    name="escolhaComplementar"
+                    :checked="modoSolicitacaoComplementar === 'NOVA'"
+                    @change="selecionarNovaComplementar"
+                    class="mt-0.5 h-4 w-4 text-amber-600"
+                  />
+                  <div class="text-xs leading-snug">
+                    <div class="font-bold text-slate-900">
+                      ➕ Não, vou preencher uma nova Solicitação de {{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }}
+                    </div>
+                    <div class="text-[10.5px] text-gray-600">
+                      Ao concluir esta Substituição LEC, você será redirecionado para cadastrar uma nova solicitação.
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Confirmação condicional (Aviso Cirúrgico LEC, Vínculo Direto Pré-existente ou Ciência de Nova Solicitação Complementar) + Justificativa Obrigatória -->
+            <div class="pt-2 border-t border-slate-200 space-y-2.5">
+              <label
+                v-if="form.tipo_substituto === 'LEC'"
+                class="flex items-start space-x-2.5 p-2.5 rounded-lg bg-white border border-emerald-300 cursor-pointer"
+              >
                 <input
                   v-model="form.aviso_cirurgico_confirmado"
                   type="checkbox"
@@ -317,6 +518,53 @@
                   Confirmo que o procedimento cirúrgico deste paciente substituto já teve o <strong>Aviso Cirúrgico realizado no Sistema LEC</strong>.
                 </span>
               </label>
+
+              <div
+                v-else-if="usandoComplementarExistente"
+                class="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex items-start space-x-2"
+              >
+                <span class="text-base leading-none">🔗</span>
+                <div>
+                  <strong>Vínculo direto com solicitação já cadastrada:</strong> ao concluir abaixo, esta Substituição LEC será vinculada automaticamente à Solicitação de <strong>{{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }} #{{ solicitacaoComplementarSelecionadaId }}</strong>, sem necessidade de preenchê-la novamente e sem redirecionamento (mantendo alertas ativos nos submenus com pendência).
+                </div>
+              </div>
+
+              <div
+                v-else
+                class="p-3 rounded-xl border space-y-2.5"
+                :class="form.tipo_substituto === 'URGENCIA'
+                  ? 'bg-rose-50 border-rose-300 text-rose-950'
+                  : 'bg-sky-50 border-sky-300 text-sky-950'"
+              >
+                <div class="flex items-start space-x-2 text-xs">
+                  <span class="text-base leading-none">⚠️</span>
+                  <div class="space-y-1">
+                    <div class="font-extrabold">
+                      Atenção — Fluxo em duas etapas obrigatório ({{ form.tipo_substituto === 'URGENCIA' ? 'Substituição LEC + Urgência' : 'Substituição LEC + Internado' }}):
+                    </div>
+                    <p class="leading-relaxed">
+                      Como o paciente substituto é de <strong>{{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }}</strong>, você precisa concluir esta <strong>Solicitação de Substituição LEC</strong> e, em seguida, preencher e enviar também a <strong>Solicitação de {{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }}</strong>.
+                      <span v-if="!editandoId"> Ao concluir abaixo, você será redirecionado automaticamente para o submenu <strong>{{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }}</strong> com os dados do paciente substituto pré-carregados. Concluídas ambas as solicitações, será gerado alerta nos dois submenus utilizados.</span>
+                    </p>
+                  </div>
+                </div>
+
+                <label
+                  class="flex items-start space-x-2.5 p-2.5 rounded-lg bg-white border cursor-pointer"
+                  :class="form.tipo_substituto === 'URGENCIA' ? 'border-rose-300' : 'border-sky-300'"
+                >
+                  <input
+                    v-model="form.ciencia_solicitacao_complementar"
+                    type="checkbox"
+                    required
+                    class="mt-0.5 h-4 w-4 rounded"
+                    :class="form.tipo_substituto === 'URGENCIA' ? 'text-rose-600' : 'text-sky-600'"
+                  />
+                  <span class="text-xs font-bold">
+                    Estou ciente de que, além de concluir esta Solicitação de Substituição LEC, devo preencher e concluir a <strong>Solicitação de {{ form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado' }}</strong> para este paciente substituto.
+                  </span>
+                </label>
+              </div>
 
               <div class="form-group">
                 <label class="form-label font-semibold text-xs">
@@ -343,7 +591,15 @@
             <Button type="submit" variant="primary" :disabled="enviando">
               {{ enviando
                 ? 'Salvando...'
-                : (editandoId ? 'Salvar Alterações da Substituição' : 'Enviar Solicitação de Substituição LEC') }}
+                : (editandoId
+                    ? 'Salvar Alterações da Substituição'
+                    : (usandoComplementarExistente
+                        ? `Concluir e Vincular à ${form.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado'} #${solicitacaoComplementarSelecionadaId}`
+                        : (form.tipo_substituto === 'URGENCIA'
+                            ? 'Concluir Substituição e Ir para Urgência ➔'
+                            : (form.tipo_substituto === 'INTERNADO'
+                                ? 'Concluir Substituição e Ir para Internado ➔'
+                                : 'Enviar Solicitação de Substituição LEC')))) }}
             </Button>
           </div>
         </form>
@@ -457,6 +713,29 @@
                   >
                     {{ item.status }}
                   </span>
+                  <span
+                    v-if="item.acao !== 'EXCLUSAO'"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                    :class="obterTipoSubstituto(item) === 'URGENCIA'
+                      ? 'bg-rose-100 text-rose-900 border-rose-300'
+                      : (obterTipoSubstituto(item) === 'INTERNADO'
+                          ? 'bg-sky-100 text-sky-900 border-sky-300'
+                          : 'bg-emerald-100 text-emerald-900 border-emerald-300')"
+                  >
+                    {{ obterBadgeTipoSubstituto(item) }}
+                  </span>
+                  <span
+                    v-if="item.dados?.solicitacao_complementar_id"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-300"
+                  >
+                    🔗 {{ item.dados?.solicitacao_complementar_categoria === 'URGENCIA' ? 'Urgência' : 'Internado' }} #{{ item.dados.solicitacao_complementar_id }} vinculada
+                  </span>
+                  <span
+                    v-else-if="item.acao !== 'EXCLUSAO' && obterTipoSubstituto(item) !== 'LEC' && item.status !== 'REJEITADA'"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-950 border border-amber-300"
+                  >
+                    ⏳ Aguardando Solicitação de {{ obterTipoSubstituto(item) === 'URGENCIA' ? 'Urgência' : 'Internado' }}
+                  </span>
                   <span v-if="item.solicitacao_origem_id" class="text-[11px] font-mono text-rose-700 font-semibold">
                     Ref. Aprovada #{{ item.solicitacao_origem_id }}
                   </span>
@@ -504,18 +783,43 @@
                   </div>
 
                   <!-- Substituto -->
-                  <div class="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200 space-y-1">
-                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                      Paciente Substituto (Aviso Cirúrgico no Sistema LEC)
+                  <div
+                    class="p-3 rounded-lg border space-y-1"
+                    :class="obterTipoSubstituto(item) === 'URGENCIA'
+                      ? 'bg-rose-50/70 border-rose-200'
+                      : (obterTipoSubstituto(item) === 'INTERNADO'
+                          ? 'bg-sky-50/70 border-sky-200'
+                          : 'bg-emerald-50/70 border-emerald-200')"
+                  >
+                    <div
+                      class="text-[10px] font-extrabold uppercase tracking-wider"
+                      :class="obterTipoSubstituto(item) === 'URGENCIA'
+                        ? 'text-rose-800'
+                        : (obterTipoSubstituto(item) === 'INTERNADO' ? 'text-sky-800' : 'text-emerald-800')"
+                    >
+                      {{ obterTituloCardSubstituto(item) }}
                     </div>
                     <div class="font-bold text-gray-900">
-                      <span class="font-mono text-emerald-900 mr-1">#{{ item.dados?.substituto_prontuario || '—' }}</span>
+                      <span
+                        class="font-mono mr-1"
+                        :class="obterTipoSubstituto(item) === 'URGENCIA'
+                          ? 'text-rose-900'
+                          : (obterTipoSubstituto(item) === 'INTERNADO' ? 'text-sky-900' : 'text-emerald-900')"
+                      >
+                        #{{ item.dados?.substituto_prontuario || '—' }}
+                      </span>
                       {{ item.dados?.substituto_nome || '—' }}
                     </div>
                     <div class="text-[11px] text-gray-600">
                       Nasc.: {{ formatarData(item.dados?.substituto_dt_nascimento) || '—' }} · Mãe: {{ item.dados?.substituto_nome_mae || '—' }}
                     </div>
-                    <div v-if="item.dados?.observacoes" class="pt-1.5 mt-1 border-t border-emerald-200 text-[11px] text-gray-700">
+                    <div
+                      v-if="item.dados?.observacoes"
+                      class="pt-1.5 mt-1 border-t text-[11px] text-gray-700"
+                      :class="obterTipoSubstituto(item) === 'URGENCIA'
+                        ? 'border-rose-200'
+                        : (obterTipoSubstituto(item) === 'INTERNADO' ? 'border-sky-200' : 'border-emerald-200')"
+                    >
                       <strong>Justificativa da Substituição:</strong> {{ item.dados.observacoes }}
                     </div>
                   </div>
@@ -539,6 +843,17 @@
 
               <!-- Ações -->
               <div class="flex flex-wrap lg:flex-col gap-1.5 shrink-0">
+                <button
+                  v-if="item.acao !== 'EXCLUSAO' && obterTipoSubstituto(item) !== 'LEC' && !item.dados?.solicitacao_complementar_id && item.status !== 'REJEITADA'"
+                  type="button"
+                  @click="irParaSolicitacaoComplementar(item)"
+                  class="px-3 py-1.5 rounded-lg text-white text-xs font-bold cursor-pointer transition shadow-2xs"
+                  :class="obterTipoSubstituto(item) === 'URGENCIA'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-sky-600 hover:bg-sky-700'"
+                >
+                  ➔ Preencher {{ obterTipoSubstituto(item) === 'URGENCIA' ? 'Urgência' : 'Internado' }}
+                </button>
                 <template v-if="item.status === 'PENDENTE'">
                   <button
                     v-if="item.acao !== 'EXCLUSAO'"
@@ -662,6 +977,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import api from '../services/api';
 import Card from '../components/Card.vue';
@@ -669,6 +985,7 @@ import Button from '../components/Button.vue';
 import LoadingIndicator from '../components/LoadingIndicator.vue';
 import { usePerfisStore } from '../stores/perfis';
 
+const router = useRouter();
 const toast = useToast();
 const perfisStore = usePerfisStore();
 
@@ -687,6 +1004,11 @@ const buscandoSubstituto = ref(false);
 const erroSubstituto = ref('');
 const ultimoSubstitutoBuscado = ref('');
 
+const buscandoComplementaresExistentes = ref(false);
+const solicitacoesComplementaresExistentes = ref<any[]>([]);
+const modoSolicitacaoComplementar = ref<'NOVA' | 'EXISTENTE'>('NOVA');
+const solicitacaoComplementarSelecionadaId = ref('');
+
 const solicitacoes = ref<any[]>([]);
 const subAbaAtiva = ref<'PENDENTES' | 'CONCLUIDAS'>('PENDENTES');
 const filtroBusca = ref('');
@@ -697,13 +1019,118 @@ const formInicial = () => ({
   substituido_nome: '',
   substituido_dt_nascimento: '',
   substituido_nome_mae: '',
+  tipo_substituto: 'LEC' as 'LEC' | 'URGENCIA' | 'INTERNADO',
   substituto_prontuario: '',
   substituto_nome: '',
   substituto_dt_nascimento: '',
   substituto_nome_mae: '',
   aviso_cirurgico_confirmado: false,
+  ciencia_solicitacao_complementar: false,
   observacoes: '',
 });
+
+const usandoComplementarExistente = computed(() =>
+  form.value.tipo_substituto !== 'LEC' &&
+  modoSolicitacaoComplementar.value === 'EXISTENTE' &&
+  Boolean(solicitacaoComplementarSelecionadaId.value)
+);
+
+const resetarComplementaresExistentes = () => {
+  solicitacoesComplementaresExistentes.value = [];
+  modoSolicitacaoComplementar.value = 'NOVA';
+  solicitacaoComplementarSelecionadaId.value = '';
+};
+
+const selecionarComplementarExistente = (id: string) => {
+  modoSolicitacaoComplementar.value = 'EXISTENTE';
+  solicitacaoComplementarSelecionadaId.value = id;
+  form.value.ciencia_solicitacao_complementar = false;
+};
+
+const selecionarNovaComplementar = () => {
+  modoSolicitacaoComplementar.value = 'NOVA';
+  solicitacaoComplementarSelecionadaId.value = '';
+};
+
+const buscarSolicitacoesComplementaresExistentes = async (preSelecionarId?: string) => {
+  const tipo = form.value.tipo_substituto;
+  const pront = form.value.substituto_prontuario.replace(/\D/g, '') || form.value.substituto_prontuario.trim();
+  if ((tipo !== 'URGENCIA' && tipo !== 'INTERNADO') || !pront || !form.value.substituto_nome.trim()) {
+    resetarComplementaresExistentes();
+    return;
+  }
+  buscandoComplementaresExistentes.value = true;
+  try {
+    const { data } = await api.get('/api/outras-solicitacoes/existentes-por-prontuario', {
+      params: { categoria: tipo, prontuario: pront },
+    });
+    const lista = Array.isArray(data) ? data : [];
+    solicitacoesComplementaresExistentes.value = lista;
+
+    if (preSelecionarId && lista.some(s => s.id === preSelecionarId)) {
+      selecionarComplementarExistente(preSelecionarId);
+    } else if (!editandoId.value) {
+      const disponivel = lista.find(s => !s.substituicao_origem_id);
+      if (disponivel) {
+        selecionarComplementarExistente(disponivel.id);
+      } else {
+        selecionarNovaComplementar();
+      }
+    } else {
+      selecionarNovaComplementar();
+    }
+  } catch {
+    resetarComplementaresExistentes();
+  } finally {
+    buscandoComplementaresExistentes.value = false;
+  }
+};
+
+const onChangeTipoSubstituto = async () => {
+  resetarComplementaresExistentes();
+  if (form.value.tipo_substituto === 'LEC') {
+    form.value.ciencia_solicitacao_complementar = false;
+  } else {
+    form.value.aviso_cirurgico_confirmado = false;
+    form.value.ciencia_solicitacao_complementar = false;
+    if (form.value.substituto_nome.trim()) {
+      await buscarSolicitacoesComplementaresExistentes();
+    }
+  }
+};
+
+const obterTipoSubstituto = (item: any): 'LEC' | 'URGENCIA' | 'INTERNADO' => {
+  const t = String(item?.dados?.tipo_substituto || 'LEC').trim().toUpperCase();
+  if (t === 'URGENCIA' || t === 'INTERNADO') return t;
+  return 'LEC';
+};
+
+const obterBadgeTipoSubstituto = (item: any) => {
+  const t = obterTipoSubstituto(item);
+  if (t === 'URGENCIA') return 'Substituto: Urgência';
+  if (t === 'INTERNADO') return 'Substituto: Internado';
+  return 'Substituto: LEC';
+};
+
+const obterTituloCardSubstituto = (item: any) => {
+  const t = obterTipoSubstituto(item);
+  if (t === 'URGENCIA') return 'Paciente Substituto (Solicitação de Urgência)';
+  if (t === 'INTERNADO') return 'Paciente Substituto (Solicitação de Internado)';
+  return 'Paciente Substituto (Aviso Cirúrgico no Sistema LEC)';
+};
+
+const irParaSolicitacaoComplementar = (item: any) => {
+  const tipo = obterTipoSubstituto(item);
+  if (tipo !== 'URGENCIA' && tipo !== 'INTERNADO') return;
+  const destino = tipo === 'URGENCIA' ? '/outras-solicitacoes/urgencia' : '/outras-solicitacoes/internado';
+  router.push({
+    path: destino,
+    query: {
+      origem_substituicao: item.id,
+      prontuario: String(item.dados?.substituto_prontuario || ''),
+    },
+  });
+};
 
 const form = ref(formInicial());
 
@@ -851,6 +1278,7 @@ const onInputSubstituto = () => {
     form.value.substituto_dt_nascimento = '';
     form.value.substituto_nome_mae = '';
     erroSubstituto.value = '';
+    resetarComplementaresExistentes();
   }
 };
 
@@ -875,6 +1303,9 @@ const buscarSubstitutoAghu = async () => {
     form.value.substituto_nome = data.nome || '';
     form.value.substituto_dt_nascimento = data.dt_nascimento || '';
     form.value.substituto_nome_mae = data.nome_mae || '';
+    if (form.value.tipo_substituto !== 'LEC') {
+      await buscarSolicitacoesComplementaresExistentes();
+    }
   } catch (error: any) {
     erroSubstituto.value = error.response?.data?.detail || 'Não foi possível localizar o paciente substituto no AGHU.';
   } finally {
@@ -886,22 +1317,30 @@ const iniciarEdicao = async (item: any) => {
   editandoId.value = item.id;
   ultimoSubstituidoBuscado.value = String(item.prontuario || '');
   ultimoSubstitutoBuscado.value = String(item.dados?.substituto_prontuario || '');
+  const tipoSub = obterTipoSubstituto(item);
   form.value = {
     substituido_prontuario: item.prontuario || '',
     substituido_nome: item.nome_paciente || '',
     substituido_dt_nascimento: item.dados?.substituido_dt_nascimento || '',
     substituido_nome_mae: item.dados?.substituido_nome_mae || '',
+    tipo_substituto: tipoSub,
     substituto_prontuario: item.dados?.substituto_prontuario || '',
     substituto_nome: item.dados?.substituto_nome || '',
     substituto_dt_nascimento: item.dados?.substituto_dt_nascimento || '',
     substituto_nome_mae: item.dados?.substituto_nome_mae || '',
-    aviso_cirurgico_confirmado: true,
+    aviso_cirurgico_confirmado: tipoSub === 'LEC' ? (item.dados?.aviso_cirurgico_confirmado !== false) : false,
+    ciencia_solicitacao_complementar: tipoSub !== 'LEC' ? Boolean(item.dados?.ciencia_solicitacao_complementar ?? true) : false,
     observacoes: item.dados?.observacoes || '',
   };
   crgSeqSelecionado.value = item.dados?.cirurgia_aghu?.crg_seq || null;
   await buscarSubstituidoAghu();
   if (item.dados?.cirurgia_aghu?.crg_seq && cirurgiasSubstituido.value.some(c => c.crg_seq === item.dados.cirurgia_aghu.crg_seq)) {
     crgSeqSelecionado.value = item.dados.cirurgia_aghu.crg_seq;
+  }
+  if (tipoSub !== 'LEC') {
+    await buscarSolicitacoesComplementaresExistentes(item.dados?.solicitacao_complementar_id || '');
+  } else {
+    resetarComplementaresExistentes();
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
@@ -915,6 +1354,7 @@ const cancelarEdicao = () => {
   substituidoBuscado.value = false;
   cirurgiasSubstituido.value = [];
   crgSeqSelecionado.value = null;
+  resetarComplementaresExistentes();
   form.value = formInicial();
 };
 
@@ -936,8 +1376,13 @@ const enviarSolicitacao = async () => {
     toast.warning('Selecione qual procedimento agendado do paciente substituído será substituído.');
     return;
   }
-  if (!form.value.aviso_cirurgico_confirmado) {
-    toast.warning('Confirme que o paciente substituto já possui o Aviso Cirúrgico feito no Sistema LEC.');
+  if (form.value.tipo_substituto === 'LEC' && !form.value.aviso_cirurgico_confirmado) {
+    toast.warning('Confirme que o paciente substituto da LEC já possui o Aviso Cirúrgico feito no Sistema LEC.');
+    return;
+  }
+  if (form.value.tipo_substituto !== 'LEC' && !usandoComplementarExistente.value && !form.value.ciencia_solicitacao_complementar) {
+    const alvo = form.value.tipo_substituto === 'URGENCIA' ? 'Urgência' : 'Internado';
+    toast.warning(`Marque a ciência de que ainda deverá preencher a Solicitação de ${alvo} após concluir a Substituição LEC.`);
     return;
   }
   if (!form.value.observacoes.trim()) {
@@ -945,6 +1390,8 @@ const enviarSolicitacao = async () => {
     return;
   }
 
+  const tipoSub = form.value.tipo_substituto;
+  const vincularExistenteId = usandoComplementarExistente.value ? solicitacaoComplementarSelecionadaId.value : '';
   const cirurgiaSel = cirurgiasSubstituido.value.find(c => c.crg_seq === crgSeqSelecionado.value) || null;
   const espFinal = cirurgiaSel
     ? (cirurgiaSel.especialidade_nome || cirurgiaSel.especialidade_sigla || '')
@@ -953,16 +1400,20 @@ const enviarSolicitacao = async () => {
     ? `${cirurgiaSel.procedimento_id !== null && cirurgiaSel.procedimento_id !== undefined ? `#${cirurgiaSel.procedimento_id} — ` : ''}${cirurgiaSel.procedimento_nome}`
     : 'Sem procedimento agendado no AGHU';
 
-  const dadosPayload = {
+  const substitutoProntLimpo = form.value.substituto_prontuario.replace(/\D/g, '') || form.value.substituto_prontuario.trim();
+  const dadosPayload: Record<string, any> = {
     substituido_dt_nascimento: form.value.substituido_dt_nascimento,
     substituido_nome_mae: form.value.substituido_nome_mae,
     cirurgia_aghu: cirurgiaSel,
     sem_procedimento_agendado_aghu: !cirurgiaSel,
-    substituto_prontuario: form.value.substituto_prontuario.replace(/\D/g, '') || form.value.substituto_prontuario.trim(),
+    tipo_substituto: tipoSub,
+    substituto_prontuario: substitutoProntLimpo,
     substituto_nome: form.value.substituto_nome.trim(),
     substituto_dt_nascimento: form.value.substituto_dt_nascimento,
     substituto_nome_mae: form.value.substituto_nome_mae,
-    aviso_cirurgico_confirmado: true,
+    aviso_cirurgico_confirmado: tipoSub === 'LEC',
+    ciencia_solicitacao_complementar: tipoSub !== 'LEC' && !vincularExistenteId,
+    solicitacao_complementar_id: tipoSub !== 'LEC' ? vincularExistenteId : '',
     observacoes: form.value.observacoes.trim(),
   };
 
@@ -978,8 +1429,10 @@ const enviarSolicitacao = async () => {
         dados: dadosPayload,
       });
       toast.success(`Solicitação de Substituição #${editandoId.value} atualizada com sucesso!`);
+      cancelarEdicao();
+      await carregarSolicitacoes();
     } else {
-      await api.post('/api/outras-solicitacoes', {
+      const { data: criada } = await api.post('/api/outras-solicitacoes', {
         categoria: 'SUBSTITUICAO_LEC',
         prontuario: form.value.substituido_prontuario,
         nome_paciente: form.value.substituido_nome,
@@ -988,10 +1441,33 @@ const enviarSolicitacao = async () => {
         perfil_executor: obterNomePerfilAtivo(),
         dados: dadosPayload,
       });
+      window.dispatchEvent(new CustomEvent('outras-solicitacoes-alertas-updated'));
+
+      if (tipoSub === 'URGENCIA' || tipoSub === 'INTERNADO') {
+        const alvoNome = tipoSub === 'URGENCIA' ? 'Urgência' : 'Internado';
+        if (vincularExistenteId) {
+          toast.success(`Substituição LEC #${criada.id} concluída e vinculada à Solicitação de ${alvoNome} #${vincularExistenteId}!`);
+          cancelarEdicao();
+          await carregarSolicitacoes();
+          return;
+        }
+        const destino = tipoSub === 'URGENCIA' ? '/outras-solicitacoes/urgencia' : '/outras-solicitacoes/internado';
+        toast.success(`Substituição LEC #${criada.id} concluída! Complete agora a Solicitação de ${alvoNome}.`);
+        cancelarEdicao();
+        await router.push({
+          path: destino,
+          query: {
+            origem_substituicao: criada.id,
+            prontuario: substitutoProntLimpo,
+          },
+        });
+        return;
+      }
+
       toast.success('Solicitação de Substituição LEC enviada com sucesso!');
+      cancelarEdicao();
+      await carregarSolicitacoes();
     }
-    cancelarEdicao();
-    await carregarSolicitacoes();
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao salvar solicitação de Substituição LEC.');
   } finally {
