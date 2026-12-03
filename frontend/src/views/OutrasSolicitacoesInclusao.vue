@@ -120,23 +120,70 @@
                 </select>
               </div>
 
-              <div class="form-group">
+              <div class="form-group relative">
                 <label class="form-label font-semibold text-xs">
                   Especialidade
                   <span v-if="isObrig('especialidade')" class="text-red-600">*</span>
                   <AghuHelpTooltip :text="getTip('especialidade')" />
                 </label>
-                <select
-                  v-model="cirurgia.especialidade_seq"
-                  @change="onChangeEspecialidadeCirurgia"
-                  :required="isObrig('especialidade')"
-                  class="form-control text-xs bg-white"
+                <div class="relative">
+                  <input
+                    v-model="espCirurgiaTexto"
+                    type="text"
+                    placeholder="Digite a sigla ou nome da especialidade..."
+                    :required="isObrig('especialidade')"
+                    @focus="abrirDropdownEspCirurgia($event)"
+                    @input="onInputEspCirurgia"
+                    @keydown.enter.prevent="selecionarPrimeiraEspCirurgia"
+                    @blur="fecharDropdownComDelay('espCirurgia')"
+                    autocomplete="off"
+                    class="form-control text-xs bg-white pr-12"
+                    :class="cirurgia.especialidade_seq ? 'border-emerald-400' : (espCirurgiaTexto && !dropdownEspCirurgiaAberto ? 'border-amber-400' : '')"
+                  />
+                  <button
+                    v-if="espCirurgiaTexto"
+                    type="button"
+                    @mousedown.prevent="limparEspecialidadeCirurgia"
+                    class="absolute inset-y-0 right-6 flex items-center px-1 text-gray-400 hover:text-gray-700 cursor-pointer"
+                    title="Limpar especialidade"
+                  >
+                    ✕
+                  </button>
+                  <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-gray-400">
+                    {{ cirurgia.especialidade_seq ? '✓' : '▾' }}
+                  </span>
+                </div>
+                <p v-if="espCirurgiaTexto && !cirurgia.especialidade_seq && !dropdownEspCirurgiaAberto" class="text-[10.5px] text-amber-700 mt-0.5">
+                  Selecione uma especialidade da lista oficial do AGHU.
+                </p>
+                <div
+                  v-if="dropdownEspCirurgiaAberto"
+                  class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-gray-300 rounded-lg shadow-xl z-30 divide-y divide-gray-100 text-xs"
                 >
-                  <option :value="null">Selecione a especialidade da cirurgia...</option>
-                  <option v-for="e in especialidades" :key="e.esp_seq" :value="e.esp_seq">
-                    {{ e.sigla }} — {{ e.nome }}
-                  </option>
-                </select>
+                  <div class="sticky top-0 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-500 border-b border-slate-200 flex items-center justify-between">
+                    <span>
+                      {{ especialidadesCirurgiaFiltradas.length }} de {{ especialidades.length }} especialidades ativas (AGHU)
+                    </span>
+                    <span>Digite sigla ou nome</span>
+                  </div>
+                  <div v-if="especialidadesCirurgiaFiltradas.length === 0" class="p-2.5 text-center text-gray-400 italic">
+                    Nenhuma especialidade encontrada para "{{ espCirurgiaTexto }}".
+                  </div>
+                  <button
+                    v-else
+                    v-for="e in especialidadesCirurgiaFiltradas"
+                    :key="e.esp_seq"
+                    type="button"
+                    @mousedown.prevent="selecionarEspecialidadeCirurgia(e)"
+                    class="w-full text-left px-2.5 py-1.5 hover:bg-indigo-50 cursor-pointer flex items-center justify-between gap-2"
+                    :class="cirurgia.especialidade_seq === e.esp_seq ? 'bg-indigo-50/80 font-bold' : ''"
+                  >
+                    <span class="truncate">
+                      <span class="font-mono font-bold text-indigo-900 mr-1.5">{{ e.sigla }}</span>
+                      <span class="text-gray-800">{{ e.nome }}</span>
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -394,35 +441,60 @@
             <!-- Linha 6: Leito + Pesquisa de Paciente (Prontuário* / Código / Pesquisa Fonética) -->
             <div class="pt-3 border-t border-slate-200 space-y-3">
               <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-                <!-- Leito (autocomplete AGHU) -->
+                <!-- Leito (autocomplete AGHU com todos os leitos ativos) -->
                 <div class="lg:col-span-3 form-group relative">
                   <label class="form-label font-semibold text-xs">
                     Leito
                     <span v-if="isObrig('leitoPac')" class="text-red-600">*</span>
                     <AghuHelpTooltip :text="getTip('leitoPac')" />
                   </label>
-                  <input
-                    v-model="paciente.leito"
-                    type="text"
-                    maxlength="14"
-                    placeholder="Código do leito..."
-                    @input="onInputLeito"
-                    @focus="abrirDropdownLeitos"
-                    @blur="fecharDropdownComDelay('leito')"
-                    class="form-control text-xs bg-white font-mono"
-                  />
-                  <div
-                    v-if="dropdownLeitoAberto && leitosSugestoes.length > 0"
-                    class="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-gray-300 rounded-lg shadow-lg z-30 divide-y divide-gray-100 text-xs"
-                  >
+                  <div class="relative">
+                    <input
+                      v-model="paciente.leito"
+                      type="text"
+                      maxlength="14"
+                      placeholder="Digite o leito ou unidade..."
+                      @input="onInputLeito"
+                      @focus="abrirDropdownLeitos($event)"
+                      @keydown.enter.prevent="selecionarPrimeiroLeito"
+                      @blur="fecharDropdownComDelay('leito')"
+                      autocomplete="off"
+                      class="form-control text-xs bg-white font-mono pr-10"
+                    />
                     <button
-                      v-for="lt in leitosSugestoes"
+                      v-if="paciente.leito"
+                      type="button"
+                      @mousedown.prevent="limparLeito"
+                      class="absolute inset-y-0 right-5 flex items-center px-1 text-gray-400 hover:text-gray-700 cursor-pointer"
+                      title="Limpar leito"
+                    >
+                      ✕
+                    </button>
+                    <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-gray-400">▾</span>
+                  </div>
+                  <div
+                    v-if="dropdownLeitoAberto"
+                    class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-gray-300 rounded-lg shadow-xl z-30 divide-y divide-gray-100 text-xs"
+                  >
+                    <div class="sticky top-0 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-500 border-b border-slate-200">
+                      {{ leitosFiltrados.length }} de {{ todosLeitos.length }} leitos ativos (AGHU)
+                    </div>
+                    <div v-if="carregandoLeitos" class="p-2.5 text-center text-gray-500">
+                      Carregando leitos do AGHU...
+                    </div>
+                    <div v-else-if="leitosFiltrados.length === 0" class="p-2.5 text-center text-gray-400 italic">
+                      Nenhum leito encontrado para "{{ paciente.leito }}".
+                    </div>
+                    <button
+                      v-else
+                      v-for="lt in leitosFiltrados"
                       :key="lt.lto_id"
                       type="button"
                       @mousedown.prevent="selecionarLeito(lt)"
                       class="w-full text-left px-2.5 py-1.5 hover:bg-indigo-50 cursor-pointer flex items-center justify-between gap-2"
+                      :class="paciente.leito === lt.lto_id ? 'bg-indigo-50/80' : ''"
                     >
-                      <span class="font-mono font-bold text-indigo-900">{{ lt.lto_id }}</span>
+                      <span class="font-mono font-bold text-indigo-900 shrink-0">{{ lt.lto_id }}</span>
                       <span class="text-[10.5px] text-gray-500 truncate">{{ lt.unidade_sigla }} — {{ lt.unidade_descricao }}</span>
                     </button>
                   </div>
@@ -550,23 +622,71 @@
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-              <!-- Especialidade do Procedimento -->
-              <div class="lg:col-span-3 form-group">
+              <!-- Especialidade do Procedimento (pesquisável com todas as especialidades ativas do AGHU) -->
+              <div class="lg:col-span-3 form-group relative">
                 <label class="form-label font-semibold text-xs">
                   Especialidade
                   <span v-if="isObrig('sbEspecialidadeProcedimento')" class="text-red-600">*</span>
                   <AghuHelpTooltip :text="getTip('sbEspecialidadeProcedimento')" />
                 </label>
-                <select
-                  v-model="procDraft.especialidade_seq"
-                  @change="onChangeEspecialidadeProc"
-                  class="form-control text-xs bg-white"
+                <div class="relative">
+                  <input
+                    v-model="espProcTexto"
+                    type="text"
+                    placeholder="Digite a sigla ou nome..."
+                    @focus="abrirDropdownEspProc($event)"
+                    @input="onInputEspProc"
+                    @keydown.enter.prevent="selecionarPrimeiraEspProc"
+                    @blur="fecharDropdownComDelay('espProc')"
+                    autocomplete="off"
+                    class="form-control text-xs bg-white pr-12"
+                    :class="procDraft.especialidade_seq ? 'border-teal-400' : ''"
+                  />
+                  <button
+                    v-if="espProcTexto"
+                    type="button"
+                    @mousedown.prevent="limparEspecialidadeProc"
+                    class="absolute inset-y-0 right-6 flex items-center px-1 text-gray-400 hover:text-gray-700 cursor-pointer"
+                    title="Limpar especialidade do procedimento"
+                  >
+                    ✕
+                  </button>
+                  <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-gray-400">
+                    {{ procDraft.especialidade_seq ? '✓' : '▾' }}
+                  </span>
+                </div>
+                <div
+                  v-if="dropdownEspProcAberto"
+                  class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-gray-300 rounded-lg shadow-xl z-30 divide-y divide-gray-100 text-xs"
                 >
-                  <option :value="null">Selecione a especialidade...</option>
-                  <option v-for="e in especialidades" :key="e.esp_seq" :value="e.esp_seq">
-                    {{ e.sigla }} — {{ e.nome }}
-                  </option>
-                </select>
+                  <div class="sticky top-0 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-500 border-b border-slate-200">
+                    {{ especialidadesProcFiltradas.length }} de {{ especialidades.length }} especialidades ativas (AGHU)
+                  </div>
+                  <div v-if="especialidadesProcFiltradas.length === 0" class="p-2.5 text-center text-gray-400 italic">
+                    Nenhuma especialidade encontrada para "{{ espProcTexto }}".
+                  </div>
+                  <button
+                    v-else
+                    v-for="e in especialidadesProcFiltradas"
+                    :key="e.esp_seq"
+                    type="button"
+                    @mousedown.prevent="selecionarEspecialidadeProc(e)"
+                    class="w-full text-left px-2.5 py-1.5 hover:bg-teal-50 cursor-pointer flex items-center justify-between gap-2"
+                    :class="procDraft.especialidade_seq === e.esp_seq ? 'bg-teal-50/80 font-bold' : ''"
+                  >
+                    <span class="truncate">
+                      <span class="font-mono font-bold text-teal-900 mr-1.5">{{ e.sigla }}</span>
+                      <span class="text-gray-800">{{ e.nome }}</span>
+                    </span>
+                    <span
+                      v-if="e.possui_procedimentos"
+                      class="shrink-0 text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200"
+                      title="Possui procedimentos cirúrgicos ativos vinculados no AGHU"
+                    >
+                      c/ proc.
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <!-- Procedimento Cirúrgico (autocomplete AGHU) -->
@@ -592,7 +712,17 @@
                   class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-gray-300 rounded-lg shadow-xl z-30 divide-y divide-gray-100 text-xs"
                 >
                   <div v-if="buscandoProcs" class="p-2.5 text-center text-gray-500">Consultando procedimentos no AGHU...</div>
-                  <div v-else-if="procedimentosSugestoes.length === 0" class="p-2.5 text-center text-gray-400 italic">Nenhum procedimento encontrado para esta especialidade.</div>
+                  <div v-else-if="procedimentosSugestoes.length === 0" class="p-2.5 text-center text-gray-500 space-y-1.5">
+                    <div class="italic text-gray-400">Nenhum procedimento encontrado para esta especialidade no AGHU.</div>
+                    <button
+                      v-if="especialidadePaiProcSugerida"
+                      type="button"
+                      @mousedown.prevent="selecionarEspecialidadeProc(especialidadePaiProcSugerida)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-semibold text-[11px] cursor-pointer"
+                    >
+                      ↳ Usar especialidade principal: {{ especialidadePaiProcSugerida.sigla }} — {{ especialidadePaiProcSugerida.nome }}
+                    </button>
+                  </div>
                   <button
                     v-else
                     v-for="p in procedimentosSugestoes"
@@ -1845,6 +1975,8 @@ const editandoId = ref<string | null>(null);
 // Catálogos dinâmicos do AGHU
 const unidadesCirurgicas = ref<any[]>([]);
 const especialidades = ref<any[]>([]);
+const todosLeitos = ref<any[]>([]);
+const carregandoLeitos = ref(false);
 const conveniosPlanos = ref<any[]>([]);
 const tiposAnestesia = ref<any[]>([]);
 const necessidadesCirurgicas = ref<any[]>([]);
@@ -1943,12 +2075,19 @@ const erroBuscaPaciente = ref('');
 const ultimoProntuarioBuscado = ref('');
 const ultimoCodigoBuscado = ref('');
 
-// Leitos autocomplete
-const leitosSugestoes = ref<any[]>([]);
+// Especialidade da Cirurgia (combobox pesquisável)
+const espCirurgiaTexto = ref('');
+const dropdownEspCirurgiaAberto = ref(false);
+const espCirurgiaFiltroAtivo = ref(false);
+
+// Leitos autocomplete (todos os leitos ativos com filtro ao digitar)
 const dropdownLeitoAberto = ref(false);
-let timerLeito: any = null;
+const leitoFiltroAtivo = ref(false);
 
 // Bloco 2 — Procedimentos Cirúrgicos
+const espProcTexto = ref('');
+const dropdownEspProcAberto = ref(false);
+const espProcFiltroAtivo = ref(false);
 const procDraft = ref<{
   especialidade_seq: number | null;
   selecionado: any;
@@ -2121,14 +2260,91 @@ const pendentesFiltradas = computed(() => filtrarPorTexto(solicitacoes.value.fil
 const concluidasFiltradas = computed(() => filtrarPorTexto(solicitacoes.value.filter(s => s.status !== 'PENDENTE')));
 const listaExibida = computed(() => (subAbaAtiva.value === 'PENDENTES' ? pendentesFiltradas.value : concluidasFiltradas.value));
 
-const fecharDropdownComDelay = (qual: 'leito' | 'proc' | 'cid' | 'prof') => {
+const fecharDropdownComDelay = (qual: 'leito' | 'espCirurgia' | 'espProc' | 'proc' | 'cid' | 'prof') => {
   setTimeout(() => {
-    if (qual === 'leito') dropdownLeitoAberto.value = false;
+    if (qual === 'leito') {
+      dropdownLeitoAberto.value = false;
+      leitoFiltroAtivo.value = false;
+    }
+    if (qual === 'espCirurgia') {
+      dropdownEspCirurgiaAberto.value = false;
+      espCirurgiaFiltroAtivo.value = false;
+      if (cirurgia.value.especialidade_seq) {
+        const esp = especialidades.value.find(e => e.esp_seq === cirurgia.value.especialidade_seq);
+        if (esp) espCirurgiaTexto.value = formatarLabelEspecialidade(esp);
+      }
+    }
+    if (qual === 'espProc') {
+      dropdownEspProcAberto.value = false;
+      espProcFiltroAtivo.value = false;
+      if (procDraft.value.especialidade_seq) {
+        const esp = especialidades.value.find(e => e.esp_seq === procDraft.value.especialidade_seq);
+        if (esp) espProcTexto.value = formatarLabelEspecialidade(esp);
+      }
+    }
     if (qual === 'proc') dropdownProcAberto.value = false;
     if (qual === 'cid') dropdownCidAberto.value = false;
     if (qual === 'prof') dropdownProfAberto.value = false;
   }, 180);
 };
+
+const normalizarBusca = (txt?: string | number | null) =>
+  String(txt ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const formatarLabelEspecialidade = (e: any) =>
+  e ? `${e.sigla ? `${e.sigla} — ` : ''}${e.nome || ''}`.trim() : '';
+
+const filtrarEspecialidadesPorTermo = (termo: string) => {
+  const q = normalizarBusca(termo);
+  if (!q) return especialidades.value;
+  const matches = especialidades.value.filter(e =>
+    normalizarBusca(e.sigla).includes(q) ||
+    normalizarBusca(e.nome).includes(q) ||
+    String(e.esp_seq) === q
+  );
+  return matches.sort((a, b) => {
+    const aSig = normalizarBusca(a.sigla);
+    const bSig = normalizarBusca(b.sigla);
+    const aExact = aSig === q ? 0 : (aSig.startsWith(q) ? 1 : (normalizarBusca(a.nome).startsWith(q) ? 2 : 3));
+    const bExact = bSig === q ? 0 : (bSig.startsWith(q) ? 1 : (normalizarBusca(b.nome).startsWith(q) ? 2 : 3));
+    if (aExact !== bExact) return aExact - bExact;
+    return aSig.localeCompare(bSig) || String(a.nome || '').localeCompare(String(b.nome || ''));
+  });
+};
+
+const especialidadesCirurgiaFiltradas = computed(() =>
+  espCirurgiaFiltroAtivo.value ? filtrarEspecialidadesPorTermo(espCirurgiaTexto.value) : especialidades.value
+);
+
+const especialidadesProcFiltradas = computed(() =>
+  espProcFiltroAtivo.value ? filtrarEspecialidadesPorTermo(espProcTexto.value) : especialidades.value
+);
+
+const especialidadePaiProcSugerida = computed(() => {
+  const cur = especialidades.value.find(e => e.esp_seq === procDraft.value.especialidade_seq);
+  if (!cur || cur.possui_procedimentos || !cur.esp_seq_pai) return null;
+  return especialidades.value.find(e => e.esp_seq === cur.esp_seq_pai && e.possui_procedimentos) || null;
+});
+
+const leitosFiltrados = computed(() => {
+  const q = normalizarBusca(paciente.value.leito);
+  if (!leitoFiltroAtivo.value || !q) return todosLeitos.value;
+  const matches = todosLeitos.value.filter(lt =>
+    normalizarBusca(lt.lto_id).includes(q) ||
+    normalizarBusca(lt.unidade_sigla).includes(q) ||
+    normalizarBusca(lt.unidade_descricao).includes(q)
+  );
+  return matches.sort((a, b) => {
+    const aStart = normalizarBusca(a.lto_id).startsWith(q) ? 0 : 1;
+    const bStart = normalizarBusca(b.lto_id).startsWith(q) ? 0 : 1;
+    if (aStart !== bStart) return aStart - bStart;
+    return String(a.lto_id || '').localeCompare(String(b.lto_id || ''));
+  });
+});
 
 // Carregamento inicial dinâmico do AGHU
 const carregarOpcoesAghu = async () => {
@@ -2138,12 +2354,21 @@ const carregarOpcoesAghu = async () => {
     consultadoEm.value = data.consultado_em || '';
     unidadesCirurgicas.value = data.unidades_cirurgicas || [];
     especialidades.value = data.especialidades || [];
+    todosLeitos.value = data.leitos || [];
     conveniosPlanos.value = data.convenios_planos || [];
     tiposAnestesia.value = data.tipos_anestesia || [];
     necessidadesCirurgicas.value = data.necessidades_cirurgicas || [];
     projetosPesquisa.value = data.projetos_pesquisa || [];
     if (data.formulario_schema) {
       formularioSchema.value = data.formulario_schema;
+    }
+    if (cirurgia.value.especialidade_seq && !espCirurgiaFiltroAtivo.value) {
+      const espC = especialidades.value.find(e => e.esp_seq === cirurgia.value.especialidade_seq);
+      if (espC) espCirurgiaTexto.value = formatarLabelEspecialidade(espC);
+    }
+    if (procDraft.value.especialidade_seq && !espProcFiltroAtivo.value) {
+      const espP = especialidades.value.find(e => e.esp_seq === procDraft.value.especialidade_seq);
+      if (espP) espProcTexto.value = formatarLabelEspecialidade(espP);
     }
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao carregar opções atualizadas do AGHU.');
@@ -2194,9 +2419,48 @@ const onChangeUnidadeCirurgica = async () => {
   await carregarSalasDaUnidade(cirurgia.value.unidade_cirurgica_seq);
 };
 
+const abrirDropdownEspCirurgia = (ev?: FocusEvent) => {
+  dropdownEspCirurgiaAberto.value = true;
+  espCirurgiaFiltroAtivo.value = false;
+  const input = ev?.target as HTMLInputElement | null;
+  if (input && espCirurgiaTexto.value) {
+    setTimeout(() => input.select(), 0);
+  }
+};
+
+const onInputEspCirurgia = () => {
+  espCirurgiaFiltroAtivo.value = true;
+  dropdownEspCirurgiaAberto.value = true;
+  cirurgia.value.especialidade_seq = null;
+};
+
+const selecionarEspecialidadeCirurgia = (e: any) => {
+  cirurgia.value.especialidade_seq = e.esp_seq;
+  espCirurgiaTexto.value = formatarLabelEspecialidade(e);
+  espCirurgiaFiltroAtivo.value = false;
+  dropdownEspCirurgiaAberto.value = false;
+  onChangeEspecialidadeCirurgia();
+};
+
+const selecionarPrimeiraEspCirurgia = () => {
+  if (especialidadesCirurgiaFiltradas.value.length > 0) {
+    selecionarEspecialidadeCirurgia(especialidadesCirurgiaFiltradas.value[0]);
+  }
+};
+
+const limparEspecialidadeCirurgia = () => {
+  cirurgia.value.especialidade_seq = null;
+  espCirurgiaTexto.value = '';
+  espCirurgiaFiltroAtivo.value = false;
+  dropdownEspCirurgiaAberto.value = true;
+};
+
 const onChangeEspecialidadeCirurgia = () => {
   if (cirurgia.value.especialidade_seq) {
+    const espObj = especialidades.value.find(e => e.esp_seq === cirurgia.value.especialidade_seq);
     procDraft.value.especialidade_seq = cirurgia.value.especialidade_seq;
+    espProcTexto.value = espObj ? formatarLabelEspecialidade(espObj) : espCirurgiaTexto.value;
+    espProcFiltroAtivo.value = false;
     procDraft.value.selecionado = null;
     procBuscaTexto.value = '';
     carregarProcedimentosAghu(cirurgia.value.especialidade_seq, '');
@@ -2237,27 +2501,50 @@ const sincronizarPorCodigosConvenio = () => {
   }
 };
 
-// Leitos autocomplete
-const buscarLeitosAghu = async (q: string) => {
+// Leitos autocomplete (todos os leitos ativos com filtro ao digitar)
+const carregarTodosLeitosAghu = async () => {
+  carregandoLeitos.value = true;
   try {
-    const { data } = await api.get('/api/outras-solicitacoes/aghu/leitos', { params: { q } });
-    leitosSugestoes.value = Array.isArray(data) ? data : [];
+    const { data } = await api.get('/api/outras-solicitacoes/aghu/leitos');
+    todosLeitos.value = Array.isArray(data) ? data : [];
   } catch {
-    leitosSugestoes.value = [];
+    todosLeitos.value = [];
+  } finally {
+    carregandoLeitos.value = false;
   }
 };
 const onInputLeito = () => {
   dropdownLeitoAberto.value = true;
-  clearTimeout(timerLeito);
-  timerLeito = setTimeout(() => buscarLeitosAghu(paciente.value.leito), 250);
+  leitoFiltroAtivo.value = true;
+  if (todosLeitos.value.length === 0 && !carregandoLeitos.value) {
+    carregarTodosLeitosAghu();
+  }
 };
-const abrirDropdownLeitos = () => {
+const abrirDropdownLeitos = (ev?: FocusEvent) => {
   dropdownLeitoAberto.value = true;
-  buscarLeitosAghu(paciente.value.leito);
+  leitoFiltroAtivo.value = false;
+  const input = ev?.target as HTMLInputElement | null;
+  if (input && paciente.value.leito) {
+    setTimeout(() => input.select(), 0);
+  }
+  if (todosLeitos.value.length === 0 && !carregandoLeitos.value) {
+    carregarTodosLeitosAghu();
+  }
 };
 const selecionarLeito = (lt: any) => {
   paciente.value.leito = lt.lto_id;
+  leitoFiltroAtivo.value = false;
   dropdownLeitoAberto.value = false;
+};
+const selecionarPrimeiroLeito = () => {
+  if (leitosFiltrados.value.length > 0) {
+    selecionarLeito(leitosFiltrados.value[0]);
+  }
+};
+const limparLeito = () => {
+  paciente.value.leito = '';
+  leitoFiltroAtivo.value = false;
+  dropdownLeitoAberto.value = true;
 };
 
 // Pesquisa de Paciente (Prontuário / Código / Pesquisa Fonética)
@@ -2382,6 +2669,48 @@ const carregarProcedimentosAghu = async (espSeq: number | null, q: string) => {
   } finally {
     buscandoProcs.value = false;
   }
+};
+
+const abrirDropdownEspProc = (ev?: FocusEvent) => {
+  dropdownEspProcAberto.value = true;
+  espProcFiltroAtivo.value = false;
+  const input = ev?.target as HTMLInputElement | null;
+  if (input && espProcTexto.value) {
+    setTimeout(() => input.select(), 0);
+  }
+};
+
+const onInputEspProc = () => {
+  espProcFiltroAtivo.value = true;
+  dropdownEspProcAberto.value = true;
+  procDraft.value.especialidade_seq = null;
+  procDraft.value.selecionado = null;
+  procBuscaTexto.value = '';
+  procedimentosSugestoes.value = [];
+};
+
+const selecionarEspecialidadeProc = (e: any) => {
+  procDraft.value.especialidade_seq = e.esp_seq;
+  espProcTexto.value = formatarLabelEspecialidade(e);
+  espProcFiltroAtivo.value = false;
+  dropdownEspProcAberto.value = false;
+  onChangeEspecialidadeProc();
+};
+
+const selecionarPrimeiraEspProc = () => {
+  if (especialidadesProcFiltradas.value.length > 0) {
+    selecionarEspecialidadeProc(especialidadesProcFiltradas.value[0]);
+  }
+};
+
+const limparEspecialidadeProc = () => {
+  procDraft.value.especialidade_seq = null;
+  espProcTexto.value = '';
+  espProcFiltroAtivo.value = false;
+  procDraft.value.selecionado = null;
+  procBuscaTexto.value = '';
+  procedimentosSugestoes.value = [];
+  dropdownEspProcAberto.value = true;
 };
 
 const onChangeEspecialidadeProc = () => {
@@ -2733,6 +3062,11 @@ const executarEnvioSolicitacao = async () => {
 const resetarFormulario = () => {
   editandoId.value = null;
   cirurgia.value = criarCirurgiaInicial();
+  espCirurgiaTexto.value = '';
+  espCirurgiaFiltroAtivo.value = false;
+  dropdownEspCirurgiaAberto.value = false;
+  leitoFiltroAtivo.value = false;
+  dropdownLeitoAberto.value = false;
   codigoConvenioInput.value = '';
   codigoPlanoInput.value = '';
   convenioPlanoChave.value = '';
@@ -2743,6 +3077,9 @@ const resetarFormulario = () => {
   erroBuscaPaciente.value = '';
   salasUnidade.value = [];
   procDraft.value = { especialidade_seq: null, selecionado: null, principal: true, lado: '', cid: null };
+  espProcTexto.value = '';
+  espProcFiltroAtivo.value = false;
+  dropdownEspProcAberto.value = false;
   procBuscaTexto.value = '';
   procedimentosSugestoes.value = [];
   cidBuscaTexto.value = '';
@@ -2818,6 +3155,15 @@ const iniciarEdicao = async (item: any) => {
 
     procDraft.value.especialidade_seq = c.especialidade_seq ?? null;
     procDraft.value.principal = procedimentosLista.value.length === 0;
+
+    if (c.especialidade_seq) {
+      const espEdit = especialidades.value.find(e => e.esp_seq === c.especialidade_seq);
+      const labelEspEdit = espEdit
+        ? formatarLabelEspecialidade(espEdit)
+        : [c.especialidade_sigla, c.especialidade_nome].filter(Boolean).join(' — ');
+      espCirurgiaTexto.value = labelEspEdit;
+      espProcTexto.value = labelEspEdit;
+    }
 
     if (c.unidade_cirurgica_seq) {
       await carregarSalasDaUnidade(c.unidade_cirurgica_seq);

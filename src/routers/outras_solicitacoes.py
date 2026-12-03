@@ -790,12 +790,19 @@ async def obter_opcoes_agendamento_aghu(
         for r in res_unfs.mappings().all()
     ]
 
-    # 2. Especialidades cirúrgicas ativas
+    # 2. Todas as especialidades ativas do AGHU (igual à tela do AGHU)
     res_esps = await aghu_db.execute(text("""
-        SELECT DISTINCT e.seq AS esp_seq, COALESCE(e.sigla, '') AS sigla, e.nome_especialidade AS nome
-        FROM agh.mbc_especialidade_proc_cirgs epc
-        JOIN agh.agh_especialidades e ON e.seq = epc.esp_seq
-        WHERE epc.situacao = 'A' AND e.ind_situacao = 'A'
+        SELECT e.seq AS esp_seq,
+               COALESCE(e.sigla, '') AS sigla,
+               e.nome_especialidade AS nome,
+               e.esp_seq AS esp_seq_pai,
+               EXISTS (
+                   SELECT 1
+                   FROM agh.mbc_especialidade_proc_cirgs epc
+                   WHERE epc.esp_seq = e.seq AND epc.situacao = 'A'
+               ) AS possui_procedimentos
+        FROM agh.agh_especialidades e
+        WHERE e.ind_situacao = 'A'
         ORDER BY sigla, nome
     """))
     especialidades = [
@@ -803,6 +810,8 @@ async def obter_opcoes_agendamento_aghu(
             "esp_seq": int(r["esp_seq"]),
             "sigla": (r["sigla"] or "").strip(),
             "nome": (r["nome"] or "").strip(),
+            "esp_seq_pai": int(r["esp_seq_pai"]) if r["esp_seq_pai"] is not None else None,
+            "possui_procedimentos": bool(r["possui_procedimentos"]),
         }
         for r in res_esps.mappings().all()
     ]
@@ -882,12 +891,31 @@ async def obter_opcoes_agendamento_aghu(
     except Exception:
         projetos_pesquisa = []
 
+    # 7. Todos os leitos ativos do AGHU (sem corte arbitrário)
+    res_leitos = await aghu_db.execute(text("""
+        SELECT l.lto_id, l.unf_seq, COALESCE(u.sigla, '') AS unidade_sigla, COALESCE(u.descricao, '') AS unidade_descricao
+        FROM agh.ain_leitos l
+        JOIN agh.agh_unidades_funcionais u ON u.seq = l.unf_seq
+        WHERE l.ind_situacao = 'A'
+        ORDER BY l.lto_id
+    """))
+    leitos = [
+        {
+            "lto_id": (r["lto_id"] or "").strip(),
+            "unf_seq": int(r["unf_seq"]),
+            "unidade_sigla": (r["unidade_sigla"] or "").strip(),
+            "unidade_descricao": (r["unidade_descricao"] or "").strip(),
+        }
+        for r in res_leitos.mappings().all()
+    ]
+
     formulario_schema = await _obter_schema_formulario_ativo(db)
 
     return {
         "consultado_em": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
         "unidades_cirurgicas": unidades_cirurgicas,
         "especialidades": especialidades,
+        "leitos": leitos,
         "convenios_planos": convenios_planos,
         "tipos_anestesia": tipos_anestesia,
         "necessidades_cirurgicas": necessidades_cirurgicas,
@@ -1115,7 +1143,6 @@ async def pesquisar_leitos_aghu(
             WHERE l.ind_situacao = 'A'
               AND (l.lto_id ILIKE :pat OR u.descricao ILIKE :pat OR u.sigla ILIKE :pat)
             ORDER BY l.lto_id
-            LIMIT 40
         """)
         params = {"pat": f"%{termo}%"}
     else:
@@ -1125,7 +1152,6 @@ async def pesquisar_leitos_aghu(
             JOIN agh.agh_unidades_funcionais u ON u.seq = l.unf_seq
             WHERE l.ind_situacao = 'A'
             ORDER BY l.lto_id
-            LIMIT 40
         """)
         params = {}
 
