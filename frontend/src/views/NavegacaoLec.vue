@@ -152,6 +152,22 @@
 
     <!-- Seleção das 6 Tabelas em 2 Fileiras Agrupadas nos 4 Estágios da Jornada Cirúrgica -->
     <div class="space-y-3.5">
+      <!-- Legenda compacta das 3 cores dos contadores -->
+      <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 px-1 text-[11px] text-gray-600">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="inline-block w-3 h-3 rounded bg-emerald-100 border border-emerald-300"></span>
+          <span><strong>Verde claro:</strong> agendados / solicitados / executados / sem seguimento</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="inline-block w-3 h-3 rounded bg-yellow-100 border border-yellow-300"></span>
+          <span><strong>Amarelo claro:</strong> lista principal / reagendamento futuro</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="inline-block w-3 h-3 rounded bg-red-600 border border-red-700"></span>
+          <span><strong>Vermelho:</strong> ação imediata pendente (alerta)</span>
+        </span>
+      </div>
+
       <!-- Fileira 1: Estágio 1 (Tabelas 1.1 e 1.2) + Estágio 2 (Tabela 2) -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
         <!-- ESTÁGIO 1 (2 colunas: Tabelas 1.1 e 1.2) -->
@@ -184,23 +200,44 @@
               class="p-3.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between"
               :class="abaAtiva === aba.id ? aba.activeClass : aba.inactiveClass"
             >
-              <div class="flex items-center justify-between w-full gap-1.5">
-                <span
-                  class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded"
-                  :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
-                >
-                  {{ aba.codigo }}
-                </span>
-                <div class="flex items-center space-x-1.5">
+              <div>
+                <div class="flex items-start justify-between w-full gap-1.5">
                   <span
-                    v-if="aba.alertasPendentes > 0"
-                    class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-red-600 text-white shadow-xs"
-                    :title="`${aba.alertasPendentes} alerta(s) de ação pendente na subtabela`"
+                    class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shrink-0"
+                    :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
                   >
-                    {{ aba.alertasPendentes }}
+                    {{ aba.codigo }}
                   </span>
-                  <span class="text-lg font-extrabold font-mono" :title="aba.totalSubtabelas > 0 ? `${aba.totalPrincipal} na Lista Principal + ${aba.totalSubtabelas} em Subtabelas` : ''">
-                    {{ aba.totalPrincipal }}
+                  <span
+                    class="text-[11px] font-bold font-mono shrink-0 leading-none pt-0.5"
+                    :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'"
+                    :title="`Total geral de pacientes em ${aba.codigo}: ${aba.total}`"
+                  >
+                    {{ aba.total }}
+                  </span>
+                </div>
+                <div class="flex items-center flex-wrap gap-1.5 mt-2.5">
+                  <span
+                    v-if="aba.verde > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+                    :title="aba.tooltipVerde"
+                  >
+                    {{ aba.verde }}
+                  </span>
+                  <span
+                    v-if="aba.amarelo > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-yellow-100 text-yellow-900 border border-yellow-300 shadow-2xs"
+                    :title="aba.tooltipAmarelo"
+                  >
+                    {{ aba.amarelo }}
+                  </span>
+                  <span
+                    v-if="aba.vermelho > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-red-600 text-white border border-red-700 shadow-2xs"
+                    :class="abaAtiva === aba.id ? 'ring-1 ring-white/70' : ''"
+                    :title="aba.tooltipVermelho"
+                  >
+                    {{ aba.vermelho }}
                   </span>
                 </div>
               </div>
@@ -208,9 +245,6 @@
                 <div class="text-xs font-bold leading-snug">{{ aba.titulo }}</div>
                 <div class="text-[10px] mt-0.5" :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'">
                   {{ aba.subtitulo }}
-                  <span v-if="aba.totalSubtabelas > 0" class="font-bold">
-                    · ({{ aba.totalSubtabelas }} em subtabelas)
-                  </span>
                 </div>
               </div>
             </button>
@@ -247,23 +281,44 @@
               class="p-3.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between h-full"
               :class="abaAtiva === aba.id ? aba.activeClass : aba.inactiveClass"
             >
-              <div class="flex items-center justify-between w-full gap-1.5">
-                <span
-                  class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded"
-                  :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
-                >
-                  {{ aba.codigo }}
-                </span>
-                <div class="flex items-center space-x-1.5">
+              <div>
+                <div class="flex items-start justify-between w-full gap-1.5">
                   <span
-                    v-if="aba.alertasPendentes > 0"
-                    class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-red-600 text-white shadow-xs"
-                    :title="`${aba.alertasPendentes} alerta(s) de ação pendente na subtabela`"
+                    class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shrink-0"
+                    :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
                   >
-                    {{ aba.alertasPendentes }}
+                    {{ aba.codigo }}
                   </span>
-                  <span class="text-lg font-extrabold font-mono" :title="aba.totalSubtabelas > 0 ? `${aba.totalPrincipal} na Lista Principal + ${aba.totalSubtabelas} em Subtabelas` : ''">
-                    {{ aba.totalPrincipal }}
+                  <span
+                    class="text-[11px] font-bold font-mono shrink-0 leading-none pt-0.5"
+                    :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'"
+                    :title="`Total geral de pacientes em ${aba.codigo}: ${aba.total}`"
+                  >
+                    {{ aba.total }}
+                  </span>
+                </div>
+                <div class="flex items-center flex-wrap gap-1.5 mt-2.5">
+                  <span
+                    v-if="aba.verde > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+                    :title="aba.tooltipVerde"
+                  >
+                    {{ aba.verde }}
+                  </span>
+                  <span
+                    v-if="aba.amarelo > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-yellow-100 text-yellow-900 border border-yellow-300 shadow-2xs"
+                    :title="aba.tooltipAmarelo"
+                  >
+                    {{ aba.amarelo }}
+                  </span>
+                  <span
+                    v-if="aba.vermelho > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-red-600 text-white border border-red-700 shadow-2xs"
+                    :class="abaAtiva === aba.id ? 'ring-1 ring-white/70' : ''"
+                    :title="aba.tooltipVermelho"
+                  >
+                    {{ aba.vermelho }}
                   </span>
                 </div>
               </div>
@@ -271,9 +326,6 @@
                 <div class="text-xs font-bold leading-snug">{{ aba.titulo }}</div>
                 <div class="text-[10px] mt-0.5" :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'">
                   {{ aba.subtitulo }}
-                  <span v-if="aba.totalSubtabelas > 0" class="font-bold">
-                    · ({{ aba.totalSubtabelas }} em subtabelas)
-                  </span>
                 </div>
               </div>
             </button>
@@ -313,23 +365,44 @@
               class="p-3.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between"
               :class="abaAtiva === aba.id ? aba.activeClass : aba.inactiveClass"
             >
-              <div class="flex items-center justify-between w-full gap-1.5">
-                <span
-                  class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded"
-                  :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
-                >
-                  {{ aba.codigo }}
-                </span>
-                <div class="flex items-center space-x-1.5">
+              <div>
+                <div class="flex items-start justify-between w-full gap-1.5">
                   <span
-                    v-if="aba.alertasPendentes > 0"
-                    class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-red-600 text-white shadow-xs"
-                    :title="`${aba.alertasPendentes} alerta(s) de ação pendente na subtabela`"
+                    class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shrink-0"
+                    :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
                   >
-                    {{ aba.alertasPendentes }}
+                    {{ aba.codigo }}
                   </span>
-                  <span class="text-lg font-extrabold font-mono" :title="aba.totalSubtabelas > 0 ? `${aba.totalPrincipal} na Lista Principal + ${aba.totalSubtabelas} em Subtabelas` : ''">
-                    {{ aba.totalPrincipal }}
+                  <span
+                    class="text-[11px] font-bold font-mono shrink-0 leading-none pt-0.5"
+                    :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'"
+                    :title="`Total geral de pacientes em ${aba.codigo}: ${aba.total}`"
+                  >
+                    {{ aba.total }}
+                  </span>
+                </div>
+                <div class="flex items-center flex-wrap gap-1.5 mt-2.5">
+                  <span
+                    v-if="aba.verde > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+                    :title="aba.tooltipVerde"
+                  >
+                    {{ aba.verde }}
+                  </span>
+                  <span
+                    v-if="aba.amarelo > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-yellow-100 text-yellow-900 border border-yellow-300 shadow-2xs"
+                    :title="aba.tooltipAmarelo"
+                  >
+                    {{ aba.amarelo }}
+                  </span>
+                  <span
+                    v-if="aba.vermelho > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-red-600 text-white border border-red-700 shadow-2xs"
+                    :class="abaAtiva === aba.id ? 'ring-1 ring-white/70' : ''"
+                    :title="aba.tooltipVermelho"
+                  >
+                    {{ aba.vermelho }}
                   </span>
                 </div>
               </div>
@@ -337,9 +410,6 @@
                 <div class="text-xs font-bold leading-snug">{{ aba.titulo }}</div>
                 <div class="text-[10px] mt-0.5" :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'">
                   {{ aba.subtitulo }}
-                  <span v-if="aba.totalSubtabelas > 0" class="font-bold">
-                    · ({{ aba.totalSubtabelas }} em subtabelas)
-                  </span>
                 </div>
               </div>
             </button>
@@ -376,23 +446,44 @@
               class="p-3.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between h-full"
               :class="abaAtiva === aba.id ? aba.activeClass : aba.inactiveClass"
             >
-              <div class="flex items-center justify-between w-full gap-1.5">
-                <span
-                  class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded"
-                  :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
-                >
-                  {{ aba.codigo }}
-                </span>
-                <div class="flex items-center space-x-1.5">
+              <div>
+                <div class="flex items-start justify-between w-full gap-1.5">
                   <span
-                    v-if="aba.alertasPendentes > 0"
-                    class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-red-600 text-white shadow-xs"
-                    :title="`${aba.alertasPendentes} alerta(s) de ação pendente na subtabela`"
+                    class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shrink-0"
+                    :class="abaAtiva === aba.id ? 'bg-white/20 text-white' : aba.pillClass"
                   >
-                    {{ aba.alertasPendentes }}
+                    {{ aba.codigo }}
                   </span>
-                  <span class="text-lg font-extrabold font-mono" :title="aba.totalSubtabelas > 0 ? `${aba.totalPrincipal} na Lista Principal + ${aba.totalSubtabelas} em Subtabelas` : ''">
-                    {{ aba.totalPrincipal }}
+                  <span
+                    class="text-[11px] font-bold font-mono shrink-0 leading-none pt-0.5"
+                    :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'"
+                    :title="`Total geral de pacientes em ${aba.codigo}: ${aba.total}`"
+                  >
+                    {{ aba.total }}
+                  </span>
+                </div>
+                <div class="flex items-center flex-wrap gap-1.5 mt-2.5">
+                  <span
+                    v-if="aba.verde > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+                    :title="aba.tooltipVerde"
+                  >
+                    {{ aba.verde }}
+                  </span>
+                  <span
+                    v-if="aba.amarelo > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-yellow-100 text-yellow-900 border border-yellow-300 shadow-2xs"
+                    :title="aba.tooltipAmarelo"
+                  >
+                    {{ aba.amarelo }}
+                  </span>
+                  <span
+                    v-if="aba.vermelho > 0"
+                    class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-red-600 text-white border border-red-700 shadow-2xs"
+                    :class="abaAtiva === aba.id ? 'ring-1 ring-white/70' : ''"
+                    :title="aba.tooltipVermelho"
+                  >
+                    {{ aba.vermelho }}
                   </span>
                 </div>
               </div>
@@ -400,9 +491,6 @@
                 <div class="text-xs font-bold leading-snug">{{ aba.titulo }}</div>
                 <div class="text-[10px] mt-0.5" :class="abaAtiva === aba.id ? 'text-white/85' : 'text-gray-500'">
                   {{ aba.subtitulo }}
-                  <span v-if="aba.totalSubtabelas > 0" class="font-bold">
-                    · ({{ aba.totalSubtabelas }} em subtabelas)
-                  </span>
                 </div>
               </div>
             </button>
@@ -430,36 +518,62 @@
           :key="sub.id"
           type="button"
           @click="selecionarSubtabela(sub.id)"
-          class="p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2"
+          class="p-3 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between gap-2"
           :class="subtabelaAtiva === sub.id
             ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
             : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800'"
         >
-          <div>
-            <div class="text-xs font-bold flex items-center space-x-1.5">
+          <div class="flex items-start justify-between w-full gap-2">
+            <div class="text-xs font-bold flex items-center space-x-1.5 leading-snug">
               <span>{{ sub.icone }}</span>
               <span>{{ sub.titulo }}</span>
             </div>
-            <div class="text-[10px] mt-0.5" :class="subtabelaAtiva === sub.id ? 'text-slate-300' : 'text-slate-500'">
-              {{ sub.descricao }}
-            </div>
-          </div>
-
-          <div class="flex items-center space-x-1.5 shrink-0">
-            <!-- Número em vermelho de alertas de ação pendente (check ainda não dado) -->
             <span
-              v-if="sub.alertasPendentes > 0"
-              class="px-2 py-0.5 rounded-full text-xs font-extrabold bg-red-600 text-white shadow-xs"
-              :title="`${sub.alertasPendentes} ação(ões) pendente(s) (check ainda não dado)`"
-            >
-              {{ sub.alertasPendentes }}
-            </span>
-            <span
-              class="px-2.5 py-0.5 rounded-lg text-sm font-extrabold font-mono"
-              :class="subtabelaAtiva === sub.id ? 'bg-white/15 text-white' : 'bg-white border border-slate-200 text-slate-800'"
+              v-if="sub.multiCor"
+              class="text-[11px] font-bold font-mono shrink-0 leading-none pt-0.5"
+              :class="subtabelaAtiva === sub.id ? 'text-slate-300' : 'text-slate-500'"
+              :title="`Total geral em ${sub.titulo}: ${sub.total}`"
             >
               {{ sub.total }}
             </span>
+          </div>
+
+          <div class="flex items-end justify-between gap-2 flex-wrap">
+            <div class="text-[10px] leading-snug" :class="subtabelaAtiva === sub.id ? 'text-slate-300' : 'text-slate-500'">
+              {{ sub.descricao }}
+            </div>
+
+            <div class="flex items-center flex-wrap gap-1.5 shrink-0">
+              <span
+                v-if="sub.verde > 0"
+                class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+                :title="sub.tooltipVerde"
+              >
+                {{ sub.verde }}
+              </span>
+              <span
+                v-if="sub.amarelo > 0"
+                class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-yellow-100 text-yellow-900 border border-yellow-300 shadow-2xs"
+                :title="sub.tooltipAmarelo"
+              >
+                {{ sub.amarelo }}
+              </span>
+              <span
+                v-if="sub.vermelho > 0"
+                class="px-2 py-0.5 rounded-md text-xs font-extrabold font-mono bg-red-600 text-white border border-red-700 shadow-2xs"
+                :class="subtabelaAtiva === sub.id ? 'ring-1 ring-white/70' : ''"
+                :title="sub.tooltipVermelho"
+              >
+                {{ sub.vermelho }}
+              </span>
+              <span
+                v-if="!sub.multiCor && sub.total === 0"
+                class="text-xs font-bold font-mono"
+                :class="subtabelaAtiva === sub.id ? 'text-slate-300' : 'text-slate-400'"
+              >
+                0
+              </span>
+            </div>
           </div>
         </button>
       </div>
@@ -471,44 +585,50 @@
             Subdivisão da Subtabela "{{ subtabelaAtualInfo?.titulo?.replace('Subtabela: ', '') }}":
           </span>
           <span v-if="subtabelaPossuiReagendamentoTriplo" class="text-[11px] text-slate-500">
-            <strong>1. Reagendamento futuro</strong> (sem alerta) · <strong>2. Reagendamento imediato</strong> (gera alerta vermelho) · <strong>3. Reagendamento solicitado</strong> (check dado, sem alerta).
+            <strong>1. Reagendamento futuro</strong> (amarelo claro, sem alerta) · <strong>2. Reagendamento imediato</strong> (vermelho, gera alerta) · <strong>3. Reagendamento solicitado</strong> (verde claro, check dado).
           </span>
           <span v-else class="text-[11px] text-slate-500">
-            Selecione entre as <strong>Ações Pendentes</strong> (que geram o alerta vermelho e podem ser canceladas) e as <strong>Ações Solicitadas</strong> (check dado, que podem ser desfeitas).
+            Selecione entre <strong>{{ rotulosSubdivisaoAtual.pendente }}</strong> (vermelho, gera alerta e pode ser cancelada) e <strong>{{ rotulosSubdivisaoAtual.concluida }}</strong> (verde claro, check dado, pode ser desfeita).
           </span>
         </div>
 
         <!-- Subdivisão em 3 estágios exclusiva de Reagendar consulta EPO (T1.2) e Reagendar consulta APA (T3.2) -->
         <div v-if="subtabelaPossuiReagendamentoTriplo" class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-          <!-- 1. Reagendamento futuro -->
+          <!-- 1. Reagendamento futuro (amarelo claro) -->
           <button
             type="button"
             @click="selecionarSubstatusAcao('FUTURO')"
             class="p-3 rounded-xl border-2 text-left transition cursor-pointer flex items-center justify-between gap-2"
             :class="substatusAcaoAtiva === 'FUTURO'
-              ? 'bg-indigo-700 border-indigo-700 text-white shadow-xs'
-              : 'bg-indigo-50/50 border-indigo-200 hover:bg-indigo-100/60 text-indigo-950'"
+              ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+              : 'bg-yellow-50/70 border-yellow-300 hover:bg-yellow-100/70 text-yellow-950'"
           >
             <div>
               <div class="text-xs font-extrabold flex items-center space-x-1.5">
                 <span>🕒</span>
                 <span>1. Reagendamento futuro</span>
               </div>
-              <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'FUTURO' ? 'text-indigo-100' : 'text-indigo-800/80'">
+              <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'FUTURO' ? 'text-yellow-50' : 'text-yellow-900/80'">
                 Não gera alerta · Ordem pela data da {{ abaAtiva === 'T1_2' ? 'EPO' : 'APA' }} (mais antiga → mais recente)
               </div>
             </div>
             <span
-              class="px-2.5 py-0.5 rounded-lg text-sm font-extrabold font-mono shrink-0"
-              :class="substatusAcaoAtiva === 'FUTURO'
-                ? 'bg-white/20 text-white'
-                : 'bg-white border border-indigo-300 text-indigo-900'"
+              v-if="contagemSubdivisaoAtual.futuro > 0"
+              class="px-2.5 py-0.5 rounded-md text-sm font-extrabold font-mono shrink-0 bg-yellow-100 text-yellow-900 border border-yellow-300 shadow-2xs"
+              title="Amarelo claro: Reagendamento futuro"
             >
               {{ contagemSubdivisaoAtual.futuro }}
             </span>
+            <span
+              v-else
+              class="text-xs font-bold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'FUTURO' ? 'text-yellow-100' : 'text-yellow-800/70'"
+            >
+              0
+            </span>
           </button>
 
-          <!-- 2. Reagendamento imediato (gera alerta vermelho) -->
+          <!-- 2. Reagendamento imediato (vermelho — gera alerta) -->
           <button
             type="button"
             @click="selecionarSubstatusAcao('PENDENTES')"
@@ -527,16 +647,23 @@
               </div>
             </div>
             <span
-              class="px-2.5 py-0.5 rounded-full text-sm font-extrabold font-mono shrink-0"
-              :class="substatusAcaoAtiva === 'PENDENTES'
-                ? 'bg-white text-red-700 shadow-2xs'
-                : 'bg-red-600 text-white shadow-2xs'"
+              v-if="contagemSubdivisaoAtual.pendentes > 0"
+              class="px-2.5 py-0.5 rounded-md text-sm font-extrabold font-mono shrink-0 bg-red-600 text-white border border-red-700 shadow-2xs"
+              :class="substatusAcaoAtiva === 'PENDENTES' ? 'ring-1 ring-white/70' : ''"
+              title="Vermelho: Reagendamento imediato (alerta ativo)"
             >
               {{ contagemSubdivisaoAtual.pendentes }}
             </span>
+            <span
+              v-else
+              class="text-xs font-bold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'PENDENTES' ? 'text-red-100' : 'text-red-800/70'"
+            >
+              0
+            </span>
           </button>
 
-          <!-- 3. Reagendamento solicitado (check dado) -->
+          <!-- 3. Reagendamento solicitado (verde claro — check dado) -->
           <button
             type="button"
             @click="selecionarSubstatusAcao('SOLICITADAS')"
@@ -555,19 +682,25 @@
               </div>
             </div>
             <span
-              class="px-2.5 py-0.5 rounded-lg text-sm font-extrabold font-mono shrink-0"
-              :class="substatusAcaoAtiva === 'SOLICITADAS'
-                ? 'bg-white/20 text-white'
-                : 'bg-white border border-emerald-300 text-emerald-900'"
+              v-if="contagemSubdivisaoAtual.solicitadas > 0"
+              class="px-2.5 py-0.5 rounded-md text-sm font-extrabold font-mono shrink-0 bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+              title="Verde claro: Reagendamento solicitado"
             >
               {{ contagemSubdivisaoAtual.solicitadas }}
+            </span>
+            <span
+              v-else
+              class="text-xs font-bold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'SOLICITADAS' ? 'text-emerald-100' : 'text-emerald-800/70'"
+            >
+              0
             </span>
           </button>
         </div>
 
         <!-- Subdivisão padrão em 2 estágios (Agendar consulta APA na T2 e Paciente pronto no Sistema LEC na T4) -->
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <!-- Sub-aba 1: Ações Pendentes (Check ainda não dado) -->
+          <!-- Sub-aba 1: Pendente (vermelho — Agendamento imediato na T2 / Reclassificação imediata na T4) -->
           <button
             type="button"
             @click="selecionarSubstatusAcao('PENDENTES')"
@@ -579,23 +712,30 @@
             <div>
               <div class="text-xs font-extrabold flex items-center space-x-1.5">
                 <span>🔴</span>
-                <span>1. Ações Pendentes (Check ainda não dado)</span>
+                <span>{{ rotulosSubdivisaoAtual.pendente }}</span>
               </div>
               <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'PENDENTES' ? 'text-red-100' : 'text-red-800/80'">
-                Geram o alerta em número vermelho · Podem receber o check ou ter a solicitação cancelada
+                {{ rotulosSubdivisaoAtual.descPendente }}
               </div>
             </div>
             <span
-              class="px-2.5 py-0.5 rounded-full text-sm font-extrabold font-mono shrink-0"
-              :class="substatusAcaoAtiva === 'PENDENTES'
-                ? 'bg-white text-red-700 shadow-2xs'
-                : 'bg-red-600 text-white shadow-2xs'"
+              v-if="contagemSubdivisaoAtual.pendentes > 0"
+              class="px-2.5 py-0.5 rounded-md text-sm font-extrabold font-mono shrink-0 bg-red-600 text-white border border-red-700 shadow-2xs"
+              :class="substatusAcaoAtiva === 'PENDENTES' ? 'ring-1 ring-white/70' : ''"
+              :title="`Vermelho: ${rotulosSubdivisaoAtual.pendenteCurto} (alerta ativo)`"
             >
               {{ contagemSubdivisaoAtual.pendentes }}
             </span>
+            <span
+              v-else
+              class="text-xs font-bold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'PENDENTES' ? 'text-red-100' : 'text-red-800/70'"
+            >
+              0
+            </span>
           </button>
 
-          <!-- Sub-aba 2: Ações Solicitadas (Check dado) -->
+          <!-- Sub-aba 2: Check dado (verde claro — Agendamento solicitado na T2 / Reclassificação executada na T4) -->
           <button
             type="button"
             @click="selecionarSubstatusAcao('SOLICITADAS')"
@@ -607,19 +747,25 @@
             <div>
               <div class="text-xs font-extrabold flex items-center space-x-1.5">
                 <span>✅</span>
-                <span>2. Ações Solicitadas (Check dado)</span>
+                <span>{{ rotulosSubdivisaoAtual.concluida }}</span>
               </div>
               <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'SOLICITADAS' ? 'text-emerald-100' : 'text-emerald-800/80'">
-                Não geram mais alerta · Aguardam nova consulta/evento no AGHU para mudar de tabela · Podem ser desfeitas
+                {{ rotulosSubdivisaoAtual.descConcluida }}
               </div>
             </div>
             <span
-              class="px-2.5 py-0.5 rounded-lg text-sm font-extrabold font-mono shrink-0"
-              :class="substatusAcaoAtiva === 'SOLICITADAS'
-                ? 'bg-white/20 text-white'
-                : 'bg-white border border-emerald-300 text-emerald-900'"
+              v-if="contagemSubdivisaoAtual.solicitadas > 0"
+              class="px-2.5 py-0.5 rounded-md text-sm font-extrabold font-mono shrink-0 bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs"
+              :title="`Verde claro: ${rotulosSubdivisaoAtual.concluidaCurto}`"
             >
               {{ contagemSubdivisaoAtual.solicitadas }}
+            </span>
+            <span
+              v-else
+              class="text-xs font-bold font-mono shrink-0"
+              :class="substatusAcaoAtiva === 'SOLICITADAS' ? 'text-emerald-100' : 'text-emerald-800/70'"
+            >
+              0
             </span>
           </button>
         </div>
@@ -1294,7 +1440,7 @@
                       :disabled="processandoClassificacao"
                       class="px-1.5 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-bold cursor-pointer shrink-0 transition"
                       :title="row.classificacao_info.requer_acao && row.classificacao_info.acao_realizada
-                        ? 'Desfazer marcação de solicitada (retornar paciente para Ações Pendentes)'
+                        ? `Desfazer marcação (retornar paciente para ${obterRotulosSubdivisaoDupla(row.classificacao_info.classificacao).pendente})`
                         : 'Desfazer esta classificação e retornar o paciente para a Lista Principal'"
                     >
                       ↩ Desfazer
@@ -1960,31 +2106,115 @@ const itensPorPagina = ref(50);
 const isAbaApa = computed(() => abaAtiva.value === 'T3_1' || abaAtiva.value === 'T3_2' || abaAtiva.value === 'T4');
 const abaPossuiClassificacoes = computed(() => ['T1_2', 'T2', 'T3_2', 'T4'].includes(abaAtiva.value));
 
-const contarResumoTabela = (lista: any[]) => {
+const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
   let totalPrincipal = 0;
   let totalSubtabelas = 0;
   let alertasPendentes = 0;
+  let verde = 0;
+  let amarelo = 0;
+  let vermelho = 0;
+
+  if (tabelaId === 'T1_1' || tabelaId === 'T3_1') {
+    totalPrincipal = lista.length;
+    verde = lista.length;
+    return {
+      total: lista.length,
+      totalPrincipal,
+      totalSubtabelas: 0,
+      alertasPendentes: 0,
+      verde,
+      amarelo: 0,
+      vermelho: 0,
+      tooltipVerde: `Verde claro (${verde}): todos os pacientes desta tabela (não há ação a ser feita)`,
+      tooltipAmarelo: '',
+      tooltipVermelho: '',
+    };
+  }
+
   for (const r of lista) {
     const sub = r.subtabela || 'PRINCIPAL';
     if (sub === 'PRINCIPAL') {
       totalPrincipal++;
-    } else {
-      totalSubtabelas++;
-      if (r.classificacao_info?.requer_acao && !r.classificacao_info?.acao_realizada) {
-        alertasPendentes++;
+      amarelo++;
+      continue;
+    }
+
+    totalSubtabelas++;
+    if (r.classificacao_info?.requer_acao && !r.classificacao_info?.acao_realizada) {
+      alertasPendentes++;
+    }
+
+    if (tabelaId === 'T1_2' || tabelaId === 'T3_2') {
+      if (sub === 'REAGENDAR_EPO' || sub === 'REAGENDAR_APA') {
+        const stReag = obterSubstatusReagendamentoRow(r);
+        if (stReag === 'FUTURO') amarelo++;
+        else if (stReag === 'SOLICITADO') verde++;
+        else vermelho++;
+      } else {
+        verde++;
+      }
+    } else if (tabelaId === 'T2') {
+      if (sub === 'AGENDAR_APA') {
+        if (r.classificacao_info?.acao_realizada) verde++;
+        else vermelho++;
+      } else {
+        verde++;
+      }
+    } else if (tabelaId === 'T4') {
+      if (sub === 'PACIENTE_PRONTO_LEC') {
+        if (r.classificacao_info?.acao_realizada) verde++;
+        else vermelho++;
+      } else {
+        verde++;
       }
     }
   }
-  return { total: lista.length, totalPrincipal, totalSubtabelas, alertasPendentes };
+
+  const tooltipsPorTabela: Record<string, { verde: string; amarelo: string; vermelho: string }> = {
+    T1_2: {
+      verde: `Verde claro (${verde}): Reagendamento solicitado + Sem seguimento cirúrgico`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal + Reagendamento futuro`,
+      vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
+    },
+    T2: {
+      verde: `Verde claro (${verde}): Agendamento solicitado + Sem seguimento cirúrgico`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal`,
+      vermelho: `Vermelho (${vermelho}): Agendamento imediato (alerta ativo)`,
+    },
+    T3_2: {
+      verde: `Verde claro (${verde}): Reagendamento solicitado + Sem seguimento cirúrgico`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal + Reagendamento futuro`,
+      vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
+    },
+    T4: {
+      verde: `Verde claro (${verde}): Reclassificação executada + Procedimento já realizado + Sem seguimento cirúrgico`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal`,
+      vermelho: `Vermelho (${vermelho}): Reclassificação imediata (alerta ativo)`,
+    },
+  };
+
+  const tt = tooltipsPorTabela[tabelaId] || { verde: '', amarelo: '', vermelho: '' };
+  return {
+    total: lista.length,
+    totalPrincipal,
+    totalSubtabelas,
+    alertasPendentes,
+    verde,
+    amarelo,
+    vermelho,
+    tooltipVerde: tt.verde,
+    tooltipAmarelo: tt.amarelo,
+    tooltipVermelho: tt.vermelho,
+  };
 };
 
 const abasTabelas = computed(() => {
-  const r11 = contarResumoTabela(tabela11EpoAgendada.value);
-  const r12 = contarResumoTabela(tabela12EpoNaoRealizada.value);
-  const r2 = contarResumoTabela(tabela2EpoRealizada.value);
-  const r31 = contarResumoTabela(tabela31ApaAgendada.value);
-  const r32 = contarResumoTabela(tabela32ApaNaoRealizada.value);
-  const r4 = contarResumoTabela(tabela4ApaRealizada.value);
+  const r11 = contarResumoTabela('T1_1', tabela11EpoAgendada.value);
+  const r12 = contarResumoTabela('T1_2', tabela12EpoNaoRealizada.value);
+  const r2 = contarResumoTabela('T2', tabela2EpoRealizada.value);
+  const r31 = contarResumoTabela('T3_1', tabela31ApaAgendada.value);
+  const r32 = contarResumoTabela('T3_2', tabela32ApaNaoRealizada.value);
+  const r4 = contarResumoTabela('T4', tabela4ApaRealizada.value);
 
   return [
     {
@@ -2105,37 +2335,137 @@ const siglasApaTexto = computed(() => {
 // Definição das Subtabelas e Opções de Classificação por Tabela (1.2, 2, 3.2 e 4)
 const subtabelasAbaAtual = computed(() => {
   const lista = listaBaseAbaAtiva.value;
-  const countSub = (cod: string) => lista.filter(r => (r.subtabela || 'PRINCIPAL') === cod).length;
-  const countAlertas = (cod: string) =>
-    lista.filter(r => (r.subtabela || 'PRINCIPAL') === cod && r.classificacao_info?.requer_acao && !r.classificacao_info?.acao_realizada).length;
+
+  const resumoSub = (cod: string) => {
+    const rowsSub = lista.filter(r => (r.subtabela || 'PRINCIPAL') === cod);
+    let alertasPendentes = 0;
+    let verde = 0;
+    let amarelo = 0;
+    let vermelho = 0;
+
+    if (cod === 'PRINCIPAL') {
+      amarelo = rowsSub.length;
+      return {
+        total: rowsSub.length,
+        multiCor: false,
+        alertasPendentes: 0,
+        verde,
+        amarelo,
+        vermelho,
+        tooltipVerde: '',
+        tooltipAmarelo: `Amarelo claro (${amarelo}): Lista Principal`,
+        tooltipVermelho: '',
+      };
+    }
+
+    if (cod === 'REAGENDAR_EPO' || cod === 'REAGENDAR_APA') {
+      for (const r of rowsSub) {
+        const st = obterSubstatusReagendamentoRow(r);
+        if (st === 'FUTURO') amarelo++;
+        else if (st === 'SOLICITADO') verde++;
+        else {
+          vermelho++;
+          alertasPendentes++;
+        }
+      }
+      return {
+        total: rowsSub.length,
+        multiCor: true,
+        alertasPendentes,
+        verde,
+        amarelo,
+        vermelho,
+        tooltipVerde: `Verde claro (${verde}): 3. Reagendamento solicitado`,
+        tooltipAmarelo: `Amarelo claro (${amarelo}): 1. Reagendamento futuro`,
+        tooltipVermelho: `Vermelho (${vermelho}): 2. Reagendamento imediato (alerta ativo)`,
+      };
+    }
+
+    if (cod === 'AGENDAR_APA') {
+      for (const r of rowsSub) {
+        if (r.classificacao_info?.acao_realizada) verde++;
+        else {
+          vermelho++;
+          alertasPendentes++;
+        }
+      }
+      return {
+        total: rowsSub.length,
+        multiCor: true,
+        alertasPendentes,
+        verde,
+        amarelo: 0,
+        vermelho,
+        tooltipVerde: `Verde claro (${verde}): 2. Agendamento solicitado`,
+        tooltipAmarelo: '',
+        tooltipVermelho: `Vermelho (${vermelho}): 1. Agendamento imediato (alerta ativo)`,
+      };
+    }
+
+    if (cod === 'PACIENTE_PRONTO_LEC') {
+      for (const r of rowsSub) {
+        if (r.classificacao_info?.acao_realizada) verde++;
+        else {
+          vermelho++;
+          alertasPendentes++;
+        }
+      }
+      return {
+        total: rowsSub.length,
+        multiCor: true,
+        alertasPendentes,
+        verde,
+        amarelo: 0,
+        vermelho,
+        tooltipVerde: `Verde claro (${verde}): 2. Reclassificação executada`,
+        tooltipAmarelo: '',
+        tooltipVermelho: `Vermelho (${vermelho}): 1. Reclassificação imediata (alerta ativo)`,
+      };
+    }
+
+    // SEM_SEGUIMENTO ou PROCEDIMENTO_JA_REALIZADO
+    verde = rowsSub.length;
+    const lblVerde = cod === 'PROCEDIMENTO_JA_REALIZADO' ? 'Procedimento já realizado' : 'Sem seguimento cirúrgico';
+    return {
+      total: rowsSub.length,
+      multiCor: false,
+      alertasPendentes: 0,
+      verde,
+      amarelo: 0,
+      vermelho: 0,
+      tooltipVerde: `Verde claro (${verde}): ${lblVerde}`,
+      tooltipAmarelo: '',
+      tooltipVermelho: '',
+    };
+  };
 
   if (abaAtiva.value === 'T1_2') {
     return [
-      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 1.2)', descricao: 'Pacientes aguardando análise / classificação', total: countSub('PRINCIPAL'), alertasPendentes: 0 },
-      { id: 'REAGENDAR_EPO', icone: '📅', titulo: 'Subtabela: Reagendar consulta EPO', descricao: 'Solicitação de reagendamento de EPO', total: countSub('REAGENDAR_EPO'), alertasPendentes: countAlertas('REAGENDAR_EPO') },
-      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', total: countSub('SEM_SEGUIMENTO'), alertasPendentes: 0 },
+      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 1.2)', descricao: 'Pacientes aguardando análise / classificação', ...resumoSub('PRINCIPAL') },
+      { id: 'REAGENDAR_EPO', icone: '📅', titulo: 'Subtabela: Reagendar consulta EPO', descricao: 'Solicitação de reagendamento de EPO', ...resumoSub('REAGENDAR_EPO') },
+      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', ...resumoSub('SEM_SEGUIMENTO') },
     ];
   }
   if (abaAtiva.value === 'T2') {
     return [
-      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 2)', descricao: 'Pacientes com EPO realizada aguardando liberação/ação', total: countSub('PRINCIPAL'), alertasPendentes: 0 },
-      { id: 'AGENDAR_APA', icone: '📅', titulo: 'Subtabela: Agendar consulta APA', descricao: 'Solicitação de marcação da APA', total: countSub('AGENDAR_APA'), alertasPendentes: countAlertas('AGENDAR_APA') },
-      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', total: countSub('SEM_SEGUIMENTO'), alertasPendentes: 0 },
+      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 2)', descricao: 'Pacientes com EPO realizada aguardando liberação/ação', ...resumoSub('PRINCIPAL') },
+      { id: 'AGENDAR_APA', icone: '📅', titulo: 'Subtabela: Agendar consulta APA', descricao: 'Solicitação de marcação da APA', ...resumoSub('AGENDAR_APA') },
+      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', ...resumoSub('SEM_SEGUIMENTO') },
     ];
   }
   if (abaAtiva.value === 'T3_2') {
     return [
-      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 3.2)', descricao: 'Pacientes aguardando análise / classificação', total: countSub('PRINCIPAL'), alertasPendentes: 0 },
-      { id: 'REAGENDAR_APA', icone: '📅', titulo: 'Subtabela: Reagendar consulta APA', descricao: 'Solicitação de reagendamento de APA', total: countSub('REAGENDAR_APA'), alertasPendentes: countAlertas('REAGENDAR_APA') },
-      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', total: countSub('SEM_SEGUIMENTO'), alertasPendentes: 0 },
+      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 3.2)', descricao: 'Pacientes aguardando análise / classificação', ...resumoSub('PRINCIPAL') },
+      { id: 'REAGENDAR_APA', icone: '📅', titulo: 'Subtabela: Reagendar consulta APA', descricao: 'Solicitação de reagendamento de APA', ...resumoSub('REAGENDAR_APA') },
+      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', ...resumoSub('SEM_SEGUIMENTO') },
     ];
   }
   if (abaAtiva.value === 'T4') {
     return [
-      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 4)', descricao: 'Pacientes com APA realizada aguardando ação', total: countSub('PRINCIPAL'), alertasPendentes: 0 },
-      { id: 'PACIENTE_PRONTO_LEC', icone: '🏥', titulo: 'Subtabela: Paciente pronto no Sistema LEC', descricao: 'Sinalizar paciente pronto no Sistema LEC', total: countSub('PACIENTE_PRONTO_LEC'), alertasPendentes: countAlertas('PACIENTE_PRONTO_LEC') },
-      { id: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', titulo: 'Subtabela: Procedimento já realizado', descricao: 'Procedimento cirúrgico já realizado (manual)', total: countSub('PROCEDIMENTO_JA_REALIZADO'), alertasPendentes: 0 },
-      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', total: countSub('SEM_SEGUIMENTO'), alertasPendentes: 0 },
+      { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal (Tabela 4)', descricao: 'Pacientes com APA realizada aguardando ação', ...resumoSub('PRINCIPAL') },
+      { id: 'PACIENTE_PRONTO_LEC', icone: '🏥', titulo: 'Subtabela: Paciente pronto no Sistema LEC', descricao: 'Sinalizar paciente pronto no Sistema LEC', ...resumoSub('PACIENTE_PRONTO_LEC') },
+      { id: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', titulo: 'Subtabela: Procedimento já realizado', descricao: 'Procedimento cirúrgico já realizado (manual)', ...resumoSub('PROCEDIMENTO_JA_REALIZADO') },
+      { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Subtabela: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', ...resumoSub('SEM_SEGUIMENTO') },
     ];
   }
   return [];
@@ -2188,16 +2518,47 @@ const obterSubstatusReagendamentoRow = (row: any): 'FUTURO' | 'IMEDIATO' | 'SOLI
   return info?.acao_realizada ? 'SOLICITADO' : 'IMEDIATO';
 };
 
-const obterTextoStatusAcaoSubtabela = (clsInfo: any) => {
-  const isAgend = isAcaoAgendamentoConsulta(clsInfo);
-  if (clsInfo?.acao_realizada) {
-    return isAgend ? 'Solicitada' : 'Concluída no Sistema LEC';
+const obterRotulosSubdivisaoDupla = (subId: string) => {
+  if (subId === 'AGENDAR_APA') {
+    return {
+      pendente: '1. Agendamento imediato',
+      pendenteCurto: 'Agendamento imediato',
+      concluida: '2. Agendamento solicitado',
+      concluidaCurto: 'Agendamento solicitado',
+      descPendente: 'Gera alerta vermelho · Pode receber o check (marcar como solicitado) ou ser cancelado',
+      descConcluida: 'Não gera mais alerta · Aguarda nova consulta/evento no AGHU para mudar de tabela · Pode ser desfeito',
+      textoBotaoCheck: 'Agendamento imediato — Marcar como solicitado',
+      textoBotaoConcluido: 'Agendamento solicitado',
+      prefixoData: 'Solicitado',
+      termoCumprimento: 'solicitado',
+    };
   }
-  return isAgend ? 'Ação pendente — Marcar como solicitada' : 'Ação pendente — Marcar como concluída';
+  return {
+    pendente: '1. Reclassificação imediata',
+    pendenteCurto: 'Reclassificação imediata',
+    concluida: '2. Reclassificação executada',
+    concluidaCurto: 'Reclassificação executada',
+    descPendente: 'Gera alerta vermelho · Pode receber o check (marcar como executada) ou ser cancelada',
+    descConcluida: 'Não gera mais alerta · Aguarda novo evento no AGHU · Pode ser desfeita',
+    textoBotaoCheck: 'Reclassificação imediata — Marcar como executada',
+    textoBotaoConcluido: 'Reclassificação executada no Sistema LEC',
+    prefixoData: 'Executada',
+    termoCumprimento: 'executada',
+  };
+};
+
+const rotulosSubdivisaoAtual = computed(() => obterRotulosSubdivisaoDupla(subtabelaAtiva.value));
+
+const obterTextoStatusAcaoSubtabela = (clsInfo: any) => {
+  const rot = obterRotulosSubdivisaoDupla(clsInfo?.classificacao || '');
+  if (clsInfo?.acao_realizada) {
+    return rot.textoBotaoConcluido;
+  }
+  return rot.textoBotaoCheck;
 };
 
 const obterPrefixoDataAcaoSubtabela = (clsInfo: any) => {
-  return isAcaoAgendamentoConsulta(clsInfo) ? 'Solicitada' : 'Concluída';
+  return obterRotulosSubdivisaoDupla(clsInfo?.classificacao || '').prefixoData;
 };
 
 const selecionarSubtabela = (subId: string) => {
@@ -2442,22 +2803,25 @@ const solicitarConfirmacaoTicar = (row: any, clsInfo: any) => {
   const vaiMarcar = !clsInfo.acao_realizada;
   const isAgend = isAcaoAgendamentoConsulta(clsInfo);
   const isTriplo = isClassificacaoReagendamentoTriplo(clsInfo);
-  const termo = isAgend ? 'solicitada' : 'solicitada / concluída';
+  const rot = obterRotulosSubdivisaoDupla(clsInfo?.classificacao || '');
+  const termo = isAgend ? 'solicitado' : 'executada';
 
   modalConfirmacao.value = {
     aberto: true,
     acaoTipo: 'TICAR',
-    tipoLabel: vaiMarcar ? 'Resposta / Cumprimento de Pendência' : 'Desfazer Ação Solicitada',
+    tipoLabel: vaiMarcar ? 'Resposta / Cumprimento de Pendência' : `Desfazer ${rot.concluidaCurto}`,
     badgeClass: vaiMarcar ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-rose-100 text-rose-800 border border-rose-200',
     titulo: vaiMarcar ? `Marcar "${clsInfo.label}" como ${termo}` : `Desfazer marcação de "${clsInfo.label}"`,
     mensagem: vaiMarcar
       ? (isTriplo
           ? `Confirma que a marcação de "${clsInfo.label}" foi solicitada? O alerta vermelho será baixado e o paciente passará para "3. Reagendamento solicitado" até que a nova consulta seja agendada no AGHU.`
           : (isAgend
-              ? `Confirma que a marcação de "${clsInfo.label}" foi solicitada? O alerta vermelho será baixado e o paciente passará para a aba "2. Ações Solicitadas (Check dado)" até que a nova consulta seja agendada no AGHU.`
-              : `Confirma que a ação "${clsInfo.label}" foi realizada? O alerta vermelho será baixado e o paciente passará para a aba "2. Ações Solicitadas (Check dado)".`))
-      : `Confirma desfazer a marcação de "${clsInfo.label}"? O paciente retornará para a aba "1. Ações Pendentes (Check ainda não dado)" e voltará a gerar alerta vermelho.`,
-    textoBotaoConfirmar: vaiMarcar ? 'Confirmar como Solicitada' : 'Sim, Desfazer e Voltar para Pendentes',
+              ? `Confirma que o agendamento de "${clsInfo.label}" foi solicitado? O alerta vermelho será baixado e o paciente passará para a aba "${rot.concluida}" até que a nova consulta seja agendada no AGHU.`
+              : `Confirma que a reclassificação de "${clsInfo.label}" foi executada? O alerta vermelho será baixado e o paciente passará para a aba "${rot.concluida}".`))
+      : `Confirma desfazer a marcação de "${clsInfo.label}"? O paciente retornará para a aba "${rot.pendente}" e voltará a gerar alerta vermelho.`,
+    textoBotaoConfirmar: vaiMarcar
+      ? (isAgend ? 'Confirmar como Solicitado' : 'Confirmar como Executada')
+      : `Sim, Desfazer e Voltar para ${rot.pendenteCurto}`,
     variantBtn: vaiMarcar ? 'success' : 'danger',
     row,
     clsInfo,
@@ -2577,8 +2941,8 @@ const alternarTicarAcao = async (row: any, clsInfo: any) => {
       nome_paciente: row?.nome_paciente,
       perfil_executor: obterNomePerfilAtivo()
     });
-    const termoToast = isAcaoAgendamentoConsulta(clsInfo) ? 'solicitada' : 'concluída';
-    toast.success(novoValor ? `Marcada como ${termoToast}!` : 'Marcação desfeita.');
+    const termoToast = isAcaoAgendamentoConsulta(clsInfo) ? 'solicitado' : 'executada';
+    toast.success(novoValor ? `Marcado como ${termoToast}!` : 'Marcação desfeita.');
     await carregarPaineis(true);
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao atualizar status da ação.');
@@ -2715,7 +3079,9 @@ const resultadosBuscaGlobal = computed(() => {
           substatusLabel: isTriploRow
             ? (subReagRow === 'FUTURO' ? '1. Reagendamento futuro' : (subReagRow === 'SOLICITADO' ? '3. Reagendamento solicitado' : '2. Reagendamento imediato'))
             : (row.classificacao_info?.requer_acao
-                ? (row.classificacao_info?.acao_realizada ? 'Ação Solicitada' : 'Ação Pendente')
+                ? (row.classificacao_info?.acao_realizada
+                    ? obterRotulosSubdivisaoDupla(row.subtabela || '').concluida
+                    : obterRotulosSubdivisaoDupla(row.subtabela || '').pendente)
                 : '')
         });
       }
@@ -3507,13 +3873,13 @@ const exportarTabelaExcel = () => {
           filtroSub: { subtabela: 'PRINCIPAL' }
         },
         {
-          nomeAba: 'Agendar APA - Pendentes',
-          nomeSubtabelaTitulo: 'Subtabela: Agendar consulta APA — 1. Ações Pendentes (Check ainda não dado)',
+          nomeAba: 'Agendar APA - 1. Imediato',
+          nomeSubtabelaTitulo: 'Subtabela: Agendar consulta APA — 1. Agendamento imediato',
           filtroSub: { subtabela: 'AGENDAR_APA', substatusAcao: 'PENDENTES' }
         },
         {
-          nomeAba: 'Agendar APA - Solicitadas',
-          nomeSubtabelaTitulo: 'Subtabela: Agendar consulta APA — 2. Ações Solicitadas (Check dado)',
+          nomeAba: 'Agendar APA - 2. Solicitado',
+          nomeSubtabelaTitulo: 'Subtabela: Agendar consulta APA — 2. Agendamento solicitado',
           filtroSub: { subtabela: 'AGENDAR_APA', substatusAcao: 'SOLICITADAS' }
         },
         {
@@ -3558,13 +3924,13 @@ const exportarTabelaExcel = () => {
           filtroSub: { subtabela: 'PRINCIPAL' }
         },
         {
-          nomeAba: 'Pronto no LEC - Pendentes',
-          nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 1. Ações Pendentes (Check ainda não dado)',
+          nomeAba: 'Pronto LEC - 1. Imediata',
+          nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 1. Reclassificação imediata',
           filtroSub: { subtabela: 'PACIENTE_PRONTO_LEC', substatusAcao: 'PENDENTES' }
         },
         {
-          nomeAba: 'Pronto no LEC - Solicitadas',
-          nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 2. Ações Solicitadas / Concluídas (Check dado)',
+          nomeAba: 'Pronto LEC - 2. Executada',
+          nomeSubtabelaTitulo: 'Subtabela: Paciente pronto no Sistema LEC — 2. Reclassificação executada',
           filtroSub: { subtabela: 'PACIENTE_PRONTO_LEC', substatusAcao: 'SOLICITADAS' }
         },
         {

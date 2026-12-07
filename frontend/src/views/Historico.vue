@@ -1656,15 +1656,21 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
   const labelCls = (labelMatch?.[1] || formatarTipo(tipo) || tipo).trim();
 
   const isReagTriplo = tipo === 'NAV_REAGENDAR_EPO' || tipo === 'NAV_REAGENDAR_APA';
-  const subPend = isReagTriplo ? '2. Reagendamento imediato' : '1. Ações Pendentes';
+  const subPend = isReagTriplo
+    ? '2. Reagendamento imediato'
+    : (tipo === 'NAV_AGENDAR_APA'
+        ? '1. Agendamento imediato'
+        : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '1. Reclassificação imediata' : '1. Ações Pendentes'));
   const subConc = isReagTriplo
     ? '3. Reagendamento solicitado'
-    : (tipo === 'NAV_AGENDAR_APA' ? '2. Ações Solicitadas' : '2. Ações Concluídas');
+    : (tipo === 'NAV_AGENDAR_APA'
+        ? '2. Agendamento solicitado'
+        : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '2. Reclassificação executada' : '2. Ações Concluídas'));
 
   const detLow = detalhes.toLowerCase();
 
-  // 2a. Marcação de ação concluída/solicitada (Check)
-  if (solic.evento_tipo === 'RESPOSTA' || detLow.includes('marcada como solicitada') || detLow.includes('marcada como concluída')) {
+  // 2a. Marcação de ação concluída/solicitada/executada (Check)
+  if (solic.evento_tipo === 'RESPOSTA' || detLow.includes('marcada como solicitada') || detLow.includes('marcada como concluída') || detLow.includes('marcada como executada')) {
     return {
       origem: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
       destino: `${tabNome} › Subtabela ${labelCls} › ${subConc}`,

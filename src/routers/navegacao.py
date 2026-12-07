@@ -517,6 +517,14 @@ def _descrever_local_navegacao(
         }
         return f"{tab_nome} › Subtabela: {label_sub} › {mapa_sub.get(sub, sub)}"
 
+    if cls_cod == "AGENDAR_APA":
+        sub_lbl = "2. Agendamento solicitado" if acao_realizada else "1. Agendamento imediato"
+        return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
+
+    if cls_cod == "PACIENTE_PRONTO_LEC":
+        sub_lbl = "2. Reclassificação executada" if acao_realizada else "1. Reclassificação imediata"
+        return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
+
     if requer_acao or meta.get("requer_acao"):
         sub_lbl = "2. Ações Solicitadas" if acao_realizada else "1. Ações Pendentes"
         return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
@@ -1132,7 +1140,7 @@ async def ticar_acao_classificacao_navegacao(
     esp_ind_txt = f"\nEspecialidade cirúrgica indicada: {esp_ind}." if esp_ind else ""
 
     is_agendamento_consulta = obj.classificacao in ("REAGENDAR_EPO", "AGENDAR_APA", "REAGENDAR_APA")
-    termo_cumprimento = "solicitada" if is_agendamento_consulta else "concluída"
+    termo_cumprimento = "solicitada" if is_agendamento_consulta else "executada"
 
     if payload.acao_realizada:
         id_ref_txt = f" #{solic_orig.id}" if solic_orig else ""
