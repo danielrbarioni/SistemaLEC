@@ -205,6 +205,13 @@ async def ensure_diagnosticos_lec_table(conn):
         await conn.execute(text(
             "CREATE INDEX IF NOT EXISTS ix_diagnosticos_lec_data_criacao ON diagnosticos_lec (data_criacao);"
         ))
+        # Migração idempotente da coluna acesso_menus_lec na tabela perfis (padrão 1 = habilitado)
+        res_perf_cols = await conn.execute(text("PRAGMA table_info(perfis);"))
+        perf_cols_existentes = {row[1] for row in res_perf_cols.fetchall()}
+        if perf_cols_existentes and "acesso_menus_lec" not in perf_cols_existentes:
+            await conn.execute(text(
+                "ALTER TABLE perfis ADD COLUMN acesso_menus_lec INTEGER NOT NULL DEFAULT 1;"
+            ))
         await conn.execute(text(
             "INSERT OR IGNORE INTO perfis (id, nome, tipo, cor, especialidade) VALUES ('EPO_GENERALISTA', 'EPO GENERALISTA', 'EPO_GENERALISTA', 'azul_claro', NULL);"
         ))

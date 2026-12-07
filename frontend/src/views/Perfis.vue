@@ -30,16 +30,27 @@
               <div 
                 v-for="perf in perfisOrdenados" 
                 :key="perf.id" 
-                class="py-3.5 flex items-center justify-between first:pt-0 last:pb-0"
+                class="py-3.5 flex flex-wrap items-center justify-between gap-2 first:pt-0 last:pb-0"
               >
                 <div class="flex items-center space-x-3">
                   <!-- Indicador de Cor -->
                   <span :class="[getCorClass(perf.tipo), 'inline-block w-3.5 h-3.5 rounded-full ring-4 ring-opacity-20 shrink-0']"></span>
                   <div>
-                    <div class="flex items-center space-x-2">
+                    <div class="flex items-center flex-wrap gap-1.5">
                       <span class="font-bold text-gray-800">{{ perf.nome }}</span>
                       <span v-if="perfisStore.perfilAtivoId === perf.id" class="px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full">
                         Ativo
+                      </span>
+                      <span
+                        v-if="perf.tipo === 'ESPECIALIDADE'"
+                        :class="perf.acesso_menus_lec !== false
+                          ? 'px-2 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full'
+                          : 'px-2 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300 rounded-full'"
+                        :title="perf.acesso_menus_lec !== false
+                          ? 'Habilitada para visualização e ações nos menus Solicitações LEC e Pacientes LEC'
+                          : 'Desabilitada para visualização e ações nos menus Solicitações LEC e Pacientes LEC'"
+                      >
+                        {{ perf.acesso_menus_lec !== false ? 'Menus LEC: Habilitado' : 'Menus LEC: Desabilitado' }}
                       </span>
                     </div>
                     <div class="text-xs text-gray-500 mt-0.5">
@@ -49,7 +60,7 @@
                   </div>
                 </div>
 
-                <div class="flex items-center space-x-2">
+                <div class="flex items-center flex-wrap gap-1.5">
                   <Button 
                     v-if="podeAtivarPerfil(perf)"
                     @click="alterarPerfilAtivo(perf.id)"
@@ -61,6 +72,21 @@
                   <span v-else-if="perfisStore.perfilAtivoId === perf.id" class="text-xs font-semibold text-emerald-600 flex items-center space-x-1">
                     <span>✓ Ativo</span>
                   </span>
+
+                  <!-- Ação única: Habilitar / Desabilitar Menus Solicitações LEC e Pacientes LEC -->
+                  <button
+                    v-if="podeAlternarAcessoMenusLec(perf)"
+                    type="button"
+                    @click="abrirModalConfirmacaoAcessoLec(perf)"
+                    :class="perf.acesso_menus_lec !== false
+                      ? 'text-amber-700 hover:bg-amber-50 border border-amber-300 rounded-md text-xs font-bold cursor-pointer px-2 py-1 transition'
+                      : 'text-emerald-700 hover:bg-emerald-50 border border-emerald-300 rounded-md text-xs font-bold cursor-pointer px-2 py-1 transition'"
+                    :title="perf.acesso_menus_lec !== false
+                      ? 'Desabilitar visualização e ações desta especialidade nos menus Solicitações LEC e Pacientes LEC'
+                      : 'Habilitar visualização e ações desta especialidade nos menus Solicitações LEC e Pacientes LEC'"
+                  >
+                    {{ perf.acesso_menus_lec !== false ? 'Desabilitar LEC' : 'Habilitar LEC' }}
+                  </button>
 
                   <!-- Ações para o Perfil -->
                   <button 
@@ -98,9 +124,14 @@
               <p v-else-if="perfisStore.perfilAtivo.tipo === 'BLOCO_CIRURGICO'">
                 <strong>BLOCO CIRÚRGICO:</strong> Possui acesso exclusivamente ao menu Usuários, sem ações permitidas no momento.
               </p>
-              <p v-else>
-                <strong>ESPECIALIDADE ({{ perfisStore.perfilAtivo.especialidade }}):</strong> Responsável por criar solicitações (inclusão, edição, exclusão, standby) apenas para a especialidade <strong>{{ perfisStore.perfilAtivo.especialidade }}</strong>. Visualiza no acompanhamento apenas as solicitações desta especialidade. Não pode aprovar/rejeitar registros. Tem permissão para criar usuários unicamente vinculados à sua própria especialidade.
-              </p>
+              <div v-else class="space-y-2">
+                <p v-if="perfisStore.perfilAtivo.acesso_menus_lec === false" class="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-900">
+                  <strong>ESPECIALIDADE ({{ perfisStore.perfilAtivo.especialidade }}) — Menus LEC desabilitados:</strong> A visualização e realização de ações no menu <strong>Solicitações LEC</strong> e a visualização do menu <strong>Pacientes LEC</strong> estão desabilitadas para esta especialidade (as solicitações LEC devem ser realizadas diretamente no Sistema LEC). Os menus <strong>Histórico</strong>, <strong>Usuários</strong> e o link <strong>Acesso Sistema LEC</strong> seguem disponíveis.
+                </p>
+                <p v-else>
+                  <strong>ESPECIALIDADE ({{ perfisStore.perfilAtivo.especialidade }}):</strong> Responsável por criar solicitações (inclusão, edição, exclusão, standby) apenas para a especialidade <strong>{{ perfisStore.perfilAtivo.especialidade }}</strong>. Visualiza no acompanhamento apenas as solicitações desta especialidade. Não pode aprovar/rejeitar registros. Tem permissão para criar usuários unicamente vinculados à sua própria especialidade.
+                </p>
+              </div>
             </div>
           </Card>
         </div>
@@ -761,6 +792,89 @@
         </div>
       </div>
     </div>
+    <!-- Modal de Confirmação: Habilitar / Desabilitar Menus Solicitações LEC e Pacientes LEC -->
+    <div
+      v-if="modalAcessoMenusLec.aberto"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      @click.self="fecharModalConfirmacaoAcessoLec"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-gray-200 overflow-hidden">
+        <div
+          class="px-6 py-4 border-b flex items-center justify-between"
+          :class="modalAcessoMenusLec.novoEstado ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'"
+        >
+          <div>
+            <span
+              class="text-[11px] font-bold uppercase tracking-wider block"
+              :class="modalAcessoMenusLec.novoEstado ? 'text-emerald-700' : 'text-amber-800'"
+            >
+              Controle de Acesso por Especialidade
+            </span>
+            <h3 class="text-base font-bold text-gray-900 mt-0.5">
+              {{ modalAcessoMenusLec.novoEstado ? 'Habilitar menus Solicitações LEC e Pacientes LEC' : 'Desabilitar menus Solicitações LEC e Pacientes LEC' }}
+            </h3>
+          </div>
+          <button
+            type="button"
+            @click="fecharModalConfirmacaoAcessoLec"
+            :disabled="modalAcessoMenusLec.salvando"
+            class="text-gray-400 hover:text-gray-700 text-lg font-bold px-2 py-1 rounded-lg hover:bg-white/60 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="p-6 space-y-3 text-sm text-gray-700">
+          <p class="leading-relaxed">
+            Confirma a
+            <strong :class="modalAcessoMenusLec.novoEstado ? 'text-emerald-700' : 'text-amber-800'">
+              {{ modalAcessoMenusLec.novoEstado ? 'habilitação' : 'desabilitação' }}
+            </strong>
+            da especialidade
+            <strong class="text-gray-900">{{ modalAcessoMenusLec.perfil?.especialidade || modalAcessoMenusLec.perfil?.nome }}</strong>
+            nos menus <strong>Solicitações LEC</strong> e <strong>Pacientes LEC</strong>?
+          </p>
+
+          <div
+            class="p-3 rounded-xl border text-xs leading-relaxed"
+            :class="modalAcessoMenusLec.novoEstado ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' : 'bg-amber-50/80 border-amber-200 text-amber-950'"
+          >
+            <p v-if="!modalAcessoMenusLec.novoEstado">
+              Usuários com esta especialidade selecionada deixarão de visualizar os menus <strong>Solicitações LEC</strong> e <strong>Pacientes LEC</strong> e não poderão realizar ações em Solicitações LEC. Caso o usuário possua vínculo com outra especialidade habilitada, continuará com acesso normalmente ao selecioná-la.
+            </p>
+            <p v-else>
+              Usuários com esta especialidade selecionada voltarão a visualizar os menus <strong>Solicitações LEC</strong> e <strong>Pacientes LEC</strong> e poderão realizar ações em Solicitações LEC.
+            </p>
+          </div>
+
+          <p class="text-[11px] text-gray-500">
+            Esta alteração será registrada no menu <strong>Histórico</strong> como <em>Edição de Perfil</em> (<em>Execução</em>).
+          </p>
+        </div>
+
+        <div class="px-6 py-3.5 bg-gray-50 border-t border-gray-200 flex justify-end space-x-2">
+          <button
+            type="button"
+            @click="fecharModalConfirmacaoAcessoLec"
+            :disabled="modalAcessoMenusLec.salvando"
+            class="px-4 py-2 text-xs font-semibold bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg transition cursor-pointer disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="confirmarAlteracaoAcessoMenusLec"
+            :disabled="modalAcessoMenusLec.salvando"
+            class="px-4 py-2 text-xs font-bold text-white rounded-lg shadow-xs transition cursor-pointer disabled:opacity-50"
+            :class="modalAcessoMenusLec.novoEstado ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700'"
+          >
+            {{ modalAcessoMenusLec.salvando
+              ? 'Salvando...'
+              : (modalAcessoMenusLec.novoEstado ? 'Confirmar Habilitação' : 'Confirmar Desabilitação') }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1017,6 +1131,58 @@ const podeExcluirPerfil = (perf: any) => {
   if (perf.tipo !== 'ESPECIALIDADE') return false;
   const tipoAtivo = perfisStore.perfilAtivo.tipo;
   return tipoAtivo === 'ADMIN' || tipoAtivo === 'GESTAO_LEC';
+};
+
+const podeAlternarAcessoMenusLec = (perf: any) => {
+  if (perf.tipo !== 'ESPECIALIDADE') return false;
+  const tipoAtivo = perfisStore.perfilAtivo.tipo;
+  return tipoAtivo === 'ADMIN' || tipoAtivo === 'GESTAO_LEC';
+};
+
+const modalAcessoMenusLec = ref({
+  aberto: false,
+  salvando: false,
+  perfil: null as any,
+  novoEstado: false,
+});
+
+const abrirModalConfirmacaoAcessoLec = (perf: any) => {
+  const atualmenteHabilitado = perf.acesso_menus_lec !== false;
+  modalAcessoMenusLec.value = {
+    aberto: true,
+    salvando: false,
+    perfil: perf,
+    novoEstado: !atualmenteHabilitado,
+  };
+};
+
+const fecharModalConfirmacaoAcessoLec = () => {
+  if (modalAcessoMenusLec.value.salvando) return;
+  modalAcessoMenusLec.value.aberto = false;
+  modalAcessoMenusLec.value.perfil = null;
+};
+
+const confirmarAlteracaoAcessoMenusLec = async () => {
+  const perf = modalAcessoMenusLec.value.perfil;
+  if (!perf) return;
+  const novoEstado = modalAcessoMenusLec.value.novoEstado;
+  const espLabel = perf.especialidade || perf.nome;
+
+  modalAcessoMenusLec.value.salvando = true;
+  try {
+    await perfisStore.atualizarAcessoMenusLec(perf.id, novoEstado);
+    await perfisStore.fetchPerfis(true);
+    toast.success(
+      `Especialidade "${espLabel}" ${novoEstado ? 'habilitada' : 'desabilitada'} nos menus Solicitações LEC e Pacientes LEC.`
+    );
+    modalAcessoMenusLec.value.aberto = false;
+    modalAcessoMenusLec.value.perfil = null;
+  } catch (error: any) {
+    const detail = error.response?.data?.detail || 'Erro ao atualizar acesso da especialidade aos menus LEC.';
+    toast.error(detail);
+  } finally {
+    modalAcessoMenusLec.value.salvando = false;
+  }
 };
 
 const isUsuarioEspecialidade = (user: any): boolean => {

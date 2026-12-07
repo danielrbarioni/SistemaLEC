@@ -9,6 +9,7 @@ export interface Perfil {
   tipo: 'ADMIN' | 'GESTAO_LEC' | 'EPO_GENERALISTA' | 'BLOCO_CIRURGICO' | 'ESPECIALIDADE' | 'OBSERVADOR' | 'NENHUM';
   cor: 'cinza' | 'azul' | 'laranja' | 'lilas' | 'verde';
   especialidade?: string;
+  acesso_menus_lec?: boolean;
 }
 
 function sortPerfis(list: Perfil[]): Perfil[] {
@@ -70,16 +71,34 @@ export const usePerfisStore = defineStore('perfis', () => {
     return authStore.isAdmin || perfisDoUsuario.value.length > 1;
   });
 
+  const acessoMenusLecPermitido = computed<boolean>(() => {
+    const p = perfilAtivo.value;
+    if (!p) return false;
+    if (p.tipo === 'NENHUM' || p.tipo === 'OBSERVADOR' || p.tipo === 'BLOCO_CIRURGICO') {
+      return false;
+    }
+    if (p.tipo === 'ESPECIALIDADE') {
+      return p.acesso_menus_lec !== false;
+    }
+    return true;
+  });
+
   function setPerfilAtivoInternal(id: string) {
     perfilAtivoId.value = id;
     localStorage.setItem('perfilAtivoId', id);
   }
 
-  async function fetchPerfis() {
-    loading.value = true;
+  async function fetchPerfis(silent = false) {
+    if (!silent) {
+      loading.value = true;
+    }
     try {
       const { data } = await api.get('/api/perfis');
       perfis.value = sortPerfis(data);
+
+      if (silent && perfilAtivoId.value && data.some((p: Perfil) => p.id === perfilAtivoId.value)) {
+        return;
+      }
 
       const authStore = useAuthStore();
       
@@ -139,7 +158,9 @@ export const usePerfisStore = defineStore('perfis', () => {
     } catch (error) {
       console.error('Erro ao buscar perfis:', error);
     } finally {
-      loading.value = false;
+      if (!silent) {
+        loading.value = false;
+      }
     }
   }
 
@@ -182,15 +203,28 @@ export const usePerfisStore = defineStore('perfis', () => {
     }
   }
 
+  async function atualizarAcessoMenusLec(perfilId: string, acessoMenusLec: boolean) {
+    const { data } = await api.put(`/api/perfis/${perfilId}/acesso-menus-lec`, {
+      acesso_menus_lec: acessoMenusLec
+    });
+    const idx = perfis.value.findIndex(p => p.id === perfilId);
+    if (idx !== -1) {
+      perfis.value[idx] = { ...perfis.value[idx], ...data };
+    }
+    return data;
+  }
+
   return {
     perfis,
     perfilAtivoId,
     perfilAtivo,
     perfisDoUsuario,
     podeAlternarPerfil,
+    acessoMenusLecPermitido,
     loading,
     fetchPerfis,
     setPerfilAtivo,
-    adicionarPerfil
+    adicionarPerfil,
+    atualizarAcessoMenusLec
   };
 });

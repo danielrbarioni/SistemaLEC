@@ -10,7 +10,7 @@
 
     <!-- Sidebar -->
     <aside :class="{ '-translate-x-full': !sidebarOpen }" class="bg-paper-sidebar text-gray-100 w-64 space-y-6 py-7 px-2 absolute inset-y-0 left-0 transform md:relative md:translate-x-0 transition duration-200 ease-in-out z-20 h-full shrink-0">
-      <div @click="() => router.push('/')" class="cursor-pointer text-white flex flex-col items-center justify-center text-center px-2 space-y-2">
+      <div @click="() => router.push(perfisStore.acessoMenusLecPermitido ? '/interacoes' : '/historico')" class="cursor-pointer text-white flex flex-col items-center justify-center text-center px-2 space-y-2">
         <div class="h-14 w-14 shrink-0 flex items-center justify-center">
           <HospitalIcon />
         </div>
@@ -24,7 +24,7 @@
       </div>
 
       <nav class="space-y-1">
-        <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo.tipo !== 'NENHUM' && perfisStore.perfilAtivo.tipo !== 'OBSERVADOR' && perfisStore.perfilAtivo.tipo !== 'BLOCO_CIRURGICO'" to="/interacoes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
+        <router-link v-if="authStore.isAuthenticated && perfisStore.acessoMenusLecPermitido" to="/interacoes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
           <ComputerDesktopIcon class="h-6 w-6" />
           <span>Solicitações LEC</span>
           <span v-if="mostrarBadgeSistemaLec" class="ml-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
@@ -32,7 +32,7 @@
           </span>
         </router-link>
 
-        <router-link v-if="authStore.isAuthenticated && perfisStore.perfilAtivo.tipo !== 'NENHUM' && perfisStore.perfilAtivo.tipo !== 'OBSERVADOR' && perfisStore.perfilAtivo.tipo !== 'BLOCO_CIRURGICO'" to="/pacientes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white">
+        <router-link v-if="authStore.isAuthenticated && perfisStore.acessoMenusLecPermitido" to="/pacientes" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white">
           <UsersIcon class="h-6 w-6" />
           <span>Pacientes LEC</span>
         </router-link>
@@ -237,7 +237,10 @@ const isSameSpecialty = (e1?: string, e2?: string) => {
 };
 
 const carregarCountPendentes = async () => {
-  if (!authStore.isAuthenticated) return;
+  if (!authStore.isAuthenticated || !perfisStore.acessoMenusLecPermitido) {
+    countPendentes.value = 0;
+    return;
+  }
   try {
     const { data } = await api.get('/api/solicitacoes/pendentes-resumo');
     let list = Array.isArray(data) ? data : [];
@@ -318,8 +321,21 @@ const mostrarBadgePerfis = computed(() => {
   return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countUsuarioSolicitacoesPendentes.value > 0;
 });
 
-// Monitora login, perfil ativo e alterações de rotas para atualizar o count
-watch([() => authStore.isAuthenticated, () => perfisStore.perfilAtivoId, () => route.path], () => {
+const verificarAcessoRotaAtual = () => {
+  if (!authStore.isAuthenticated || perfisStore.perfis.length === 0) return;
+  const p = perfisStore.perfilAtivo;
+  if (
+    p?.tipo === 'ESPECIALIDADE' &&
+    !perfisStore.acessoMenusLecPermitido &&
+    (route.path === '/interacoes' || route.path === '/pacientes')
+  ) {
+    router.replace('/historico');
+  }
+};
+
+// Monitora login, perfil ativo e alterações de rotas para atualizar o count e validar acesso
+watch([() => authStore.isAuthenticated, () => perfisStore.perfilAtivoId, () => perfisStore.acessoMenusLecPermitido, () => route.path], () => {
+  verificarAcessoRotaAtual();
   carregarCountPendentes();
   carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
@@ -333,6 +349,7 @@ let intervalId: any = null;
 
 onMounted(async () => {
   await perfisStore.fetchPerfis();
+  verificarAcessoRotaAtual();
   carregarCountPendentes();
   carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
@@ -340,6 +357,9 @@ onMounted(async () => {
   window.addEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
   window.addEventListener('outras-solicitacoes-alertas-updated', carregarCountOutrasSolicitacoes);
   intervalId = setInterval(() => {
+    if (authStore.isAuthenticated) {
+      perfisStore.fetchPerfis(true).then(() => verificarAcessoRotaAtual());
+    }
     carregarCountPendentes();
     carregarCountAlertasNavegacao();
     carregarCountUsuarioSolicitacoes();

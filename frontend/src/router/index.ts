@@ -107,16 +107,34 @@ router.beforeEach((to, _from, next: NavigationGuardNext) => {
       }
     }
 
+    if (
+      (to.path === '/interacoes' || to.path === '/pacientes') &&
+      perfisStore.perfis.length > 0 &&
+      perfilTipo === 'ESPECIALIDADE' &&
+      !perfisStore.acessoMenusLecPermitido
+    ) {
+      if (_from.name && _from.name !== 'Login' && _from.path !== '/') {
+        try {
+          const toast = useToast();
+          toast.warning('Os menus Solicitações LEC e Pacientes LEC estão desabilitados para esta especialidade.');
+        } catch {
+          // Fallback silencioso
+        }
+      }
+      next({ path: '/historico' });
+      return;
+    }
+
     if (to.path === '/navegacao') {
       if (perfilTipo !== 'ADMIN' && perfilTipo !== 'GESTAO_LEC') {
-        next({ path: '/interacoes' });
+        next({ path: perfisStore.acessoMenusLecPermitido ? '/interacoes' : '/historico' });
         return;
       }
     }
 
     if (to.path.startsWith('/outras-solicitacoes')) {
       if (perfilTipo !== 'ADMIN' && perfilTipo !== 'GESTAO_LEC') {
-        next({ path: '/interacoes' });
+        next({ path: perfisStore.acessoMenusLecPermitido ? '/interacoes' : '/historico' });
         return;
       }
     }

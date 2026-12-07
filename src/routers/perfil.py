@@ -21,12 +21,16 @@ class PerfilCreate(BaseModel):
 class PerfilAtivarRequest(BaseModel):
     perfil_id: str
 
+class PerfilAcessoMenusLecRequest(BaseModel):
+    acesso_menus_lec: bool
+
 class PerfilResponse(BaseModel):
     id: str
     nome: str
     tipo: str
     cor: str
     especialidade: Optional[str] = None
+    acesso_menus_lec: bool = True
 
     class Config:
         from_attributes = True
@@ -67,6 +71,9 @@ async def get_perfis(
     stmt = select(Profile)
     result = await db.execute(stmt)
     perfis = list(result.scalars().all())
+    for p in perfis:
+        if p.acesso_menus_lec is None:
+            p.acesso_menus_lec = True
 
     # Se o perfil EPO GENERALISTA não estiver no banco, inclui virtualmente para alternância no frontend
     if not any(p.id == "EPO_GENERALISTA" or p.tipo == "EPO_GENERALISTA" for p in perfis):
@@ -75,7 +82,8 @@ async def get_perfis(
             nome="EPO GENERALISTA",
             tipo="EPO_GENERALISTA",
             cor="laranja",
-            especialidade=None
+            especialidade=None,
+            acesso_menus_lec=True
         )
         perfis.append(epo_profile)
 
@@ -86,7 +94,8 @@ async def get_perfis(
             nome="BLOCO CIRÚRGICO",
             tipo="BLOCO_CIRURGICO",
             cor="lilas",
-            especialidade=None
+            especialidade=None,
+            acesso_menus_lec=True
         )
         perfis.append(bloco_profile)
 
@@ -97,7 +106,8 @@ async def get_perfis(
             nome="NENHUM",
             tipo="NENHUM",
             cor="cinza",
-            especialidade=None
+            especialidade=None,
+            acesso_menus_lec=True
         )
         perfis.append(nenhum_profile)
 
@@ -187,6 +197,11 @@ async def ativar_perfil(
     new_user_data["perfil_id"] = req.perfil_id
     new_user_data["perfil_tipo"] = perfil_tipo
     new_user_data["especialidade"] = especialidade
+    new_user_data["acesso_menus_lec"] = (
+        True
+        if (not target_profile or target_profile.acesso_menus_lec is None)
+        else bool(target_profile.acesso_menus_lec)
+    )
     new_user_data["funcao"] = funcao
     new_user_data["groups"] = groups
     new_user_data["is_admin"] = is_admin
@@ -255,7 +270,8 @@ async def create_perfil(
         nome=nome_perfil,
         tipo="ESPECIALIDADE",
         cor="verde",
-        especialidade=spec_name
+        especialidade=spec_name,
+        acesso_menus_lec=True
     )
     
     db.add(new_profile)
@@ -385,6 +401,119 @@ async def update_perfil(
         procedimento="—",
         perfil_executor=current_user.get("perfil_tipo") or role,
         usuario=current_user.get("username", "")
+    )
+
+    await db.commit()
+    await db.refresh(existing)
+    return existing
+
+
+async def verificar_acesso_menus_lec_especialidade(
+    db: AsyncSession,
+    current_user: dict,
+) -> None:
+    """
+    Bloqueia ações nos menus Solicitações LEC / Pacientes LEC quando o perfil ativo for
+    ESPECIALIDADE e estiver desabilitado (`acesso_menus_lec = False`) no banco local.
+    Consulta o SQLite em tempo real para efeito imediato mesmo em sessões já autenticadas.
+    """
+    role = get_current_user_role(current_user)
+    if role != "ESPECIALIDADE":
+        return
+
+    perfil_id = str(current_user.get("perfil_id") or "").strip()
+    especialidade = str(current_user.get("especialidade") or "").strip()
+
+    target_profile = None
+    if perfil_id:
+        res = await db.execute(select(Profile).where(Profile.id == perfil_id))
+        target_profile = res.scalar_one_or_none()
+
+    if not target_profile and especialidade:
+        norm_esp = remove_accents(normalize_specialty_name(especialidade)).lower()
+        res_all = await db.execute(select(Profile).where(Profile.tipo == "ESPECIALIDADE"))
+        for p in res_all.scalars().all():
+            if p.especialidade and remove_accents(normalize_specialty_name(p.especialidade)).lower() == norm_esp:
+                target_profile = p
+                break
+
+    if (
+        target_profile
+        and target_profile.tipo == "ESPECIALIDADE"
+        and target_profile.acesso_menus_lec is not None
+        and not bool(target_profile.acesso_menus_lec)
+    ):
+        esp_label = (target_profile.especialidade or target_profile.nome or perfil_id).strip()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"A especialidade {esp_label} está desabilitada para visualização e ações nos menus "
+                f"Solicitações LEC e Pacientes LEC."
+            ),
+        )
+
+
+@router.put("/{perfil_id}/acesso-menus-lec", response_model=PerfilResponse)
+async def atualizar_acesso_menus_lec_perfil(
+    perfil_id: str,
+    req: PerfilAcessoMenusLecRequest,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(auth_handler.decode_token),
+):
+    """
+    Habilita ou desabilita (ação única) o acesso de uma especialidade à visualização e ações
+    no menu Solicitações LEC e à visualização do menu Pacientes LEC.
+    Permitido exclusivamente para os perfis ADMIN e GESTAO_LEC.
+    """
+    role = get_current_user_role(current_user)
+    username = str(current_user.get("username") or current_user.get("sub") or "").strip()
+    is_local_admin_default = username.lower() == "admin" and role in ("ADMIN", "NENHUM", "OBSERVADOR")
+    if role not in ("ADMIN", "GESTAO_LEC") and not is_local_admin_default:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas usuários com perfil ADMIN ou GESTÃO LEC podem habilitar ou desabilitar especialidades nos menus Solicitações LEC e Pacientes LEC.",
+        )
+
+    stmt = select(Profile).where(Profile.id == perfil_id)
+    result = await db.execute(stmt)
+    existing = result.scalar_one_or_none()
+    if not existing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Perfil não encontrado.",
+        )
+
+    if existing.tipo != "ESPECIALIDADE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A habilitação/desabilitação dos menus Solicitações LEC e Pacientes LEC aplica-se apenas a perfis do tipo Especialidade.",
+        )
+
+    estado_atual = True if existing.acesso_menus_lec is None else bool(existing.acesso_menus_lec)
+    novo_estado = bool(req.acesso_menus_lec)
+    if estado_atual == novo_estado:
+        existing.acesso_menus_lec = estado_atual
+        return existing
+
+    existing.acesso_menus_lec = novo_estado
+    esp_label = (existing.especialidade or existing.nome or perfil_id).strip()
+    acao_txt = "habilitada" if novo_estado else "desabilitada"
+    detalhes_hist = (
+        f'Perfil "{existing.nome}": especialidade {esp_label} {acao_txt} para visualização e ações '
+        f'nos menus Solicitações LEC e Pacientes LEC.'
+    )
+
+    await registrar_evento_historico(
+        db=db,
+        tipo="EDITAR_PERFIL",
+        origem_menu="Usuários",
+        evento_tipo="EXECUCAO",
+        detalhes=detalhes_hist,
+        status="CONCLUIDO",
+        especialidade=existing.especialidade or existing.nome or "—",
+        procedimento="—",
+        perfil_executor="ADMIN" if is_local_admin_default else (current_user.get("perfil_tipo") or role),
+        usuario=username,
     )
 
     await db.commit()

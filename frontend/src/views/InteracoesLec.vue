@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6">
+  <div v-if="perfisStore.acessoMenusLecPermitido" class="space-y-6">
     <div class="flex justify-between items-center">
       <h1 class="text-xl font-bold text-gray-800">Interações com o Sistema LEC da Rede HU Brasil</h1>
       <span class="px-3 py-1 bg-blue-100 text-blue-800 text-xs font-semibold rounded-full">Assistencial → Gestão da LEC</span>
@@ -1395,6 +1395,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
+import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import { 
   UserPlusIcon, 
@@ -1412,9 +1413,20 @@ import { useAuthStore } from '../stores/auth';
 import { formatarNomeProcedimento, desduplicarProcedimentos, extrairNomeBaseProcedimento } from '../utils/procedimentoHelper';
 import { fetchProcedimentosAghuPorEspecialidade } from '../utils/especialidadeAghuMap';
 
+const router = useRouter();
 const toast = useToast();
 const perfisStore = usePerfisStore();
 const authStore = useAuthStore();
+
+watch(
+  [() => perfisStore.perfis.length, () => perfisStore.perfilAtivo, () => perfisStore.acessoMenusLecPermitido],
+  ([qtd, perfil, permitido]) => {
+    if (qtd > 0 && perfil?.tipo === 'ESPECIALIDADE' && !permitido) {
+      router.replace('/historico');
+    }
+  },
+  { immediate: true }
+);
 
 const paginaAtual = ref(1);
 const itensPorPagina = ref(50);

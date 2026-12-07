@@ -82,16 +82,18 @@ async def criar_solicitacao(
     solic: SolicitacaoCreate,
     provider: SolicitacaoProviderInterface = Depends(get_solicitacao_provider(STRATEGY)),
     paciente_provider: PacienteProviderInterface = Depends(get_paciente_provider(PACIENTE_STRATEGY)),
+    db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token)
 ):
     """Envia uma nova solicitação (Inserir, Editar, Excluir, Stand-by)."""
-    from .perfil import get_current_user_role
+    from .perfil import get_current_user_role, verificar_acesso_menus_lec_especialidade
     role = get_current_user_role(user_info)
     if role in ["NENHUM", "OBSERVADOR"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solicite criação de usuário e associação a um perfil, no menu Perfis"
         )
+    await verificar_acesso_menus_lec_especialidade(db, user_info)
 
     data = solic.model_dump()
     data["evento_tipo"] = "SOLICITACAO"
@@ -221,16 +223,18 @@ async def editar_solicitacao(
     solic_update: SolicitacaoUpdate,
     provider: SolicitacaoProviderInterface = Depends(get_solicitacao_provider(STRATEGY)),
     paciente_provider: PacienteProviderInterface = Depends(get_paciente_provider(PACIENTE_STRATEGY)),
+    db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token)
 ):
     """Edita os dados de uma solicitação pendente e registra o evento de alteração no histórico."""
-    from .perfil import get_current_user_role
+    from .perfil import get_current_user_role, verificar_acesso_menus_lec_especialidade
     role = get_current_user_role(user_info)
     if role in ["NENHUM", "OBSERVADOR"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solicite criação de usuário e associação a um perfil, no menu Perfis"
         )
+    await verificar_acesso_menus_lec_especialidade(db, user_info)
 
     data = solic_update.model_dump()
     perfil_executor = solic_update.perfil_executor or user_info.get("currentProfile") or role
@@ -253,16 +257,18 @@ async def atualizar_status_solicitacao(
     id_solicitacao: str,
     status_update: SolicitacaoStatusUpdate,
     provider: SolicitacaoProviderInterface = Depends(get_solicitacao_provider(STRATEGY)),
+    db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token)
 ):
     """Atualiza o status de processamento da solicitação e grava uma linha de Resposta no histórico."""
-    from .perfil import get_current_user_role
+    from .perfil import get_current_user_role, verificar_acesso_menus_lec_especialidade
     role = get_current_user_role(user_info)
     if role in ["NENHUM", "OBSERVADOR"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solicite criação de usuário e associação a um perfil, no menu Perfis"
         )
+    await verificar_acesso_menus_lec_especialidade(db, user_info)
 
     novo_st = (status_update.status or "").upper()
     if novo_st in ["APROVADO", "REJEITADO"] and role not in ["ADMIN", "GESTAO_LEC"]:
@@ -290,16 +296,18 @@ async def atualizar_status_solicitacao(
 async def cancelar_standby_solicitacao(
     id_solicitacao: int,
     provider: SolicitacaoProviderInterface = Depends(get_solicitacao_provider(STRATEGY)),
+    db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token)
 ):
     """Solicita o cancelamento de um Standby ativo de uma solicitação."""
-    from .perfil import get_current_user_role
+    from .perfil import get_current_user_role, verificar_acesso_menus_lec_especialidade
     role = get_current_user_role(user_info)
     if role in ["NENHUM", "OBSERVADOR"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solicite criação de usuário e associação a um perfil, no menu Perfis"
         )
+    await verificar_acesso_menus_lec_especialidade(db, user_info)
 
     return await solicitacao_controller.cancelar_standby_solicitacao(id_solicitacao, provider)
 
@@ -315,16 +323,18 @@ async def salvar_status_local(
     codigo_paciente: str,
     status_update: StatusLocalUpdate,
     provider: SolicitacaoProviderInterface = Depends(get_solicitacao_provider(STRATEGY)),
+    db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token)
 ):
     """Atualiza o status local de acompanhamento do paciente no hospital."""
-    from .perfil import get_current_user_role
+    from .perfil import get_current_user_role, verificar_acesso_menus_lec_especialidade
     role = get_current_user_role(user_info)
     if role in ["NENHUM", "OBSERVADOR"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solicite criação de usuário e associação a um perfil, no menu Perfis"
         )
+    await verificar_acesso_menus_lec_especialidade(db, user_info)
     return await solicitacao_controller.salvar_status_local_paciente(codigo_paciente, status_update.status_local, provider)
 
 @pacientes_status_router.get("/status-locais", response_model=Dict[str, str])
