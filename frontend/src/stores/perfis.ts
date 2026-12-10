@@ -94,9 +94,27 @@ export const usePerfisStore = defineStore('perfis', () => {
     }
     try {
       const { data } = await api.get('/api/perfis');
-      perfis.value = sortPerfis(data);
+      const nextPerfis = sortPerfis(data);
+      const perfisAlterados =
+        nextPerfis.length !== perfis.value.length ||
+        nextPerfis.some((p, i) => {
+          const cur = perfis.value[i];
+          return (
+            !cur ||
+            cur.id !== p.id ||
+            cur.nome !== p.nome ||
+            cur.tipo !== p.tipo ||
+            cur.cor !== p.cor ||
+            (cur.especialidade || '') !== (p.especialidade || '') ||
+            (cur.acesso_menus_lec !== false) !== (p.acesso_menus_lec !== false)
+          );
+        });
 
-      if (silent && perfilAtivoId.value && data.some((p: Perfil) => p.id === perfilAtivoId.value)) {
+      if (perfisAlterados) {
+        perfis.value = nextPerfis;
+      }
+
+      if (silent && perfilAtivoId.value && nextPerfis.some((p: Perfil) => p.id === perfilAtivoId.value)) {
         return;
       }
 

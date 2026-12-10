@@ -2040,18 +2040,30 @@ watch([
 });
 
 // Trava a especialidade da nova solicitação caso o perfil ativo seja de uma especialidade específica
-watch(() => perfisStore.perfilAtivo, (newProfile) => {
-  if (newProfile?.tipo === 'ESPECIALIDADE' && newProfile?.especialidade) {
-    const espTarget = newProfile.especialidade || '';
-    const found = especialidades.value.find(e => isSameSpecialty(e.nome, espTarget));
-    const finalEsp = found ? found.nome : normalizeEsp(newProfile.especialidade);
-    form.value.especialidade = finalEsp;
-    filtroEsp.value = finalEsp;
-  } else {
-    form.value.especialidade = '';
-    filtroEsp.value = '';
-  }
-}, { immediate: true });
+// Observa apenas a identidade escalar (id/tipo/especialidade) para nunca limpar o formulário em refreshes silenciosos de perfis
+watch(
+  [
+    () => perfisStore.perfilAtivo?.id,
+    () => perfisStore.perfilAtivo?.tipo,
+    () => perfisStore.perfilAtivo?.especialidade
+  ],
+  ([_id, tipo, especialidade], oldVals) => {
+    if (oldVals && oldVals[0] === _id && oldVals[1] === tipo && oldVals[2] === especialidade) {
+      return;
+    }
+    if (tipo === 'ESPECIALIDADE' && especialidade) {
+      const espTarget = especialidade || '';
+      const found = especialidades.value.find(e => isSameSpecialty(e.nome, espTarget));
+      const finalEsp = found ? found.nome : normalizeEsp(especialidade);
+      form.value.especialidade = finalEsp;
+      filtroEsp.value = finalEsp;
+    } else {
+      form.value.especialidade = '';
+      filtroEsp.value = '';
+    }
+  },
+  { immediate: true }
+);
 
 
 // Garante que "Pendentes" é a sub-aba ativa ao mudar de aba principal de acompanhamento

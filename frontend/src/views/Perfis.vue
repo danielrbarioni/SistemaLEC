@@ -1696,19 +1696,29 @@ watch(() => usuarioForm.value.perfil_id, (newPerfilId) => {
 });
 
 // Monitora o perfil ativo para aplicar o filtro mandatório e definir perfil_id padrão no form (se não estiver editando)
-watch(() => perfisStore.perfilAtivo, (newPerfil) => {
-  if (newPerfil.tipo === 'ESPECIALIDADE') {
-    filtros.value.perfil_id = newPerfil.id;
-    if (!editingUserId.value) {
-      usuarioForm.value.perfil_id = newPerfil.id;
+watch(
+  [
+    () => perfisStore.perfilAtivo?.id,
+    () => perfisStore.perfilAtivo?.tipo
+  ],
+  ([id, tipo], oldVals) => {
+    if (oldVals && oldVals[0] === id && oldVals[1] === tipo) {
+      return;
     }
-  } else {
-    filtros.value.perfil_id = '';
-    if (!editingUserId.value) {
-      usuarioForm.value.perfil_id = '';
+    if (tipo === 'ESPECIALIDADE' && id) {
+      filtros.value.perfil_id = id;
+      if (!editingUserId.value) {
+        usuarioForm.value.perfil_id = id;
+      }
+    } else {
+      filtros.value.perfil_id = '';
+      if (!editingUserId.value) {
+        usuarioForm.value.perfil_id = '';
+      }
     }
-  }
-}, { immediate: true });
+  },
+  { immediate: true }
+);
 
 onMounted(async () => {
   await perfisStore.fetchPerfis();

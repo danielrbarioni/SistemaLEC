@@ -928,13 +928,25 @@ const procedimentosOpcoes = computed(() => {
   return desduplicarProcedimentos(raw);
 });
 
-watch(() => perfisStore.perfilAtivo, (newProfile) => {
-  if (newProfile?.tipo === 'ESPECIALIDADE' && (newProfile.especialidade || newProfile.nome)) {
-    filtroEspecialidade.value = normalizeEsp(newProfile.especialidade || newProfile.nome);
-  } else {
-    filtroEspecialidade.value = '';
-  }
-}, { immediate: true });
+watch(
+  [
+    () => perfisStore.perfilAtivo?.id,
+    () => perfisStore.perfilAtivo?.tipo,
+    () => perfisStore.perfilAtivo?.especialidade,
+    () => perfisStore.perfilAtivo?.nome
+  ],
+  ([id, tipo, especialidade, nome], oldVals) => {
+    if (oldVals && oldVals[0] === id && oldVals[1] === tipo && oldVals[2] === especialidade && oldVals[3] === nome) {
+      return;
+    }
+    if (tipo === 'ESPECIALIDADE' && (especialidade || nome)) {
+      filtroEspecialidade.value = normalizeEsp(especialidade || nome);
+    } else {
+      filtroEspecialidade.value = '';
+    }
+  },
+  { immediate: true }
+);
 
 const carregarDados = async () => {
   loading.value = true;
