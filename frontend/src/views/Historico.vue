@@ -101,6 +101,7 @@
                 <option value="NAV_PROCEDIMENTO_JA_REALIZADO">Procedimento já realizado</option>
                 <option value="NAV_SEM_SEGUIMENTO">Sem seguimento cirúrgico</option>
                 <option value="NAV_REALIZADA_SEM_REGISTRO_AGHU">Realizada (sem registro no AGHU)</option>
+                <option value="NAV_OBSERVACAO">Observação na Jornada</option>
               </optgroup>
               <optgroup label="Menu Usuários">
                 <option value="CRIAR_PERFIL">Criação de Perfil</option>
@@ -1493,6 +1494,7 @@ const formatarTipo = (tipo: string) => {
     case 'NAV_PROCEDIMENTO_JA_REALIZADO': return 'Procedimento já realizado';
     case 'NAV_SEM_SEGUIMENTO': return 'Sem seguimento cirúrgico';
     case 'NAV_REALIZADA_SEM_REGISTRO_AGHU': return 'Realizada (sem registro no AGHU)';
+    case 'NAV_OBSERVACAO': return 'Observação na Jornada';
 
     // Ações do menu Perfis
     case 'CRIAR_PERFIL': return 'Criação de Perfil';
@@ -1539,6 +1541,7 @@ const getTipoBadgeClass = (tipo: string) => {
     case 'NAV_PROCEDIMENTO_JA_REALIZADO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300';
     case 'NAV_SEM_SEGUIMENTO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300';
     case 'NAV_REALIZADA_SEM_REGISTRO_AGHU': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-300';
+    case 'NAV_OBSERVACAO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300';
 
     // Perfis (Lilás)
     case 'CRIAR_PERFIL': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300';
@@ -1654,10 +1657,14 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
   const tipo = String(solic.tipo || '').toUpperCase();
   const tabMatch =
     detalhes.match(/\[(?:Jornada Pré-operatória|Navegação)\s*·\s*([^\]]+)\]/i) ||
-    detalhes.match(/na subtabela da\s+(Tabela\s+[^\n]+?)(?:\s+para\b|$)/i) ||
-    detalhes.match(/cancelada na\s+(Tabela\s+[^\n]+?)(?:\s+para\b|$)/i);
+    detalhes.match(/na (?:classificação|subtabela) da\s+([^\n]+?)(?:\s+para\b|$)/i) ||
+    detalhes.match(/cancelada na\s+([^\n]+?)(?:\s+para\b|$)/i);
   const tabProc = String(solic.procedimento || '').split('·')[0].trim();
-  const tabNome = (tabMatch?.[1] || (tabProc.startsWith('Tabela ') ? tabProc : '') || 'Jornada Pré-operatória').trim();
+  const tabNome = (
+    tabMatch?.[1] ||
+    (/^(?:Tabela |Consulta EPO|APA )/i.test(tabProc) ? tabProc : '') ||
+    'Jornada Pré-operatória'
+  ).trim();
 
   const labelMatch =
     detalhes.match(/Classificação\s+'([^']+)'/i) ||
@@ -1680,12 +1687,14 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
         : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '2. Reclassificação executada' : '2. Ações Concluídas'));
 
   const detLow = detalhes.toLowerCase();
+  const isOrigemEpoNaoRealizada = tabNome.includes('1.2') || /EPO não realizada/i.test(tabNome);
+  const isOrigemApaNaoRealizada = tabNome.includes('3.2') || /APA não realizada/i.test(tabNome);
 
   // 2a. Marcação de ação concluída/solicitada/executada (Check)
   if (solic.evento_tipo === 'RESPOSTA' || detLow.includes('marcada como solicitada') || detLow.includes('marcada como concluída') || detLow.includes('marcada como executada')) {
     return {
-      origem: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
-      destino: `${tabNome} › Subtabela ${labelCls} › ${subConc}`,
+      origem: `${tabNome} › Classificação: ${labelCls} › ${subPend}`,
+      destino: `${tabNome} › Classificação: ${labelCls} › ${subConc}`,
       especialidadeIndicada,
       inferida: true
     };
@@ -1694,8 +1703,8 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
   // 2b. Desfazer check (retornando para pendente)
   if (detLow.includes('desfez a classificação/marcação') && detLow.includes('ações pendentes')) {
     return {
-      origem: `${tabNome} › Subtabela ${labelCls} › ${subConc}`,
-      destino: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+      origem: `${tabNome} › Classificação: ${labelCls} › ${subConc}`,
+      destino: `${tabNome} › Classificação: ${labelCls} › ${subPend}`,
       especialidadeIndicada,
       inferida: true
     };
@@ -1704,7 +1713,7 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
   // 2c. Cancelar solicitação pendente -> Lista Principal
   if (detLow.includes('cancelou a solicitação') && detLow.includes('lista principal')) {
     return {
-      origem: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+      origem: `${tabNome} › Classificação: ${labelCls} › ${subPend}`,
       destino: `${tabNome} › Lista Principal`,
       especialidadeIndicada,
       inferida: true
@@ -1714,9 +1723,9 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
   // 2d. Desfazer classificação -> Lista Principal
   if (detLow.includes('desfez a classificação') && detLow.includes('lista principal')) {
     if (tipo === 'NAV_REALIZADA_SEM_REGISTRO_AGHU') {
-      const origemProm = tabNome.includes('1.2')
-        ? 'Tabela 2 (EPO Realizada) › Lista Principal'
-        : (tabNome.includes('3.2') ? 'Tabela 4 (APA Realizada) › Lista Principal' : `${tabNome} › ${labelCls}`);
+      const origemProm = isOrigemEpoNaoRealizada
+        ? 'Consulta EPO realizada › Lista Principal'
+        : (isOrigemApaNaoRealizada ? 'APA realizada › Lista Principal' : `${tabNome} › ${labelCls}`);
       return {
         origem: origemProm,
         destino: `${tabNome} › Lista Principal`,
@@ -1725,7 +1734,7 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
       };
     }
     return {
-      origem: `${tabNome} › Subtabela ${labelCls}`,
+      origem: `${tabNome} › Classificação: ${labelCls}`,
       destino: `${tabNome} › Lista Principal`,
       especialidadeIndicada,
       inferida: true
@@ -1735,9 +1744,9 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
   // 2e. Classificação inicial (da Lista Principal)
   if (detLow.includes('classificação') && (detLow.includes('registrada com pendência') || detLow.includes('executada diretamente'))) {
     if (tipo === 'NAV_REALIZADA_SEM_REGISTRO_AGHU') {
-      const destProm = tabNome.includes('1.2')
-        ? 'Tabela 2 (EPO Realizada) › Lista Principal'
-        : (tabNome.includes('3.2') ? 'Tabela 4 (APA Realizada) › Lista Principal' : `${tabNome} › ${labelCls}`);
+      const destProm = isOrigemEpoNaoRealizada
+        ? 'Consulta EPO realizada › Lista Principal'
+        : (isOrigemApaNaoRealizada ? 'APA realizada › Lista Principal' : `${tabNome} › ${labelCls}`);
       return {
         origem: `${tabNome} › Lista Principal`,
         destino: destProm,
@@ -1748,14 +1757,14 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
     if (detLow.includes('registrada com pendência') || solic.evento_tipo === 'SOLICITACAO') {
       return {
         origem: `${tabNome} › Lista Principal`,
-        destino: `${tabNome} › Subtabela ${labelCls} › ${subPend}`,
+        destino: `${tabNome} › Classificação: ${labelCls} › ${subPend}`,
         especialidadeIndicada,
         inferida: true
       };
     }
     return {
       origem: `${tabNome} › Lista Principal`,
-      destino: `${tabNome} › Subtabela ${labelCls}`,
+      destino: `${tabNome} › Classificação: ${labelCls}`,
       especialidadeIndicada,
       inferida: true
     };

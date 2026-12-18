@@ -1,5 +1,7 @@
 import json
+import re
 import time
+import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -11,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth.auth import auth_handler
 from ..helpers.historico_helper import registrar_evento_historico
 from ..helpers.string_helper import aplicar_nome_social_dict
-from ..models.navegacao_config import NavegacaoConfig, NavegacaoClassificacao
+from ..models.navegacao_config import (
+    NavegacaoConfig,
+    NavegacaoClassificacao,
+    NavegacaoObservacao,
+    NavegacaoEstadoPaciente,
+    NavegacaoTransicaoAghu,
+)
 from ..models.solicitacao import Solicitacao
 from ..resources.database import get_aghu_db_session, get_app_db_session
 
@@ -20,6 +28,70 @@ router = APIRouter(
     tags=["Navegacao"],
     dependencies=[Depends(auth_handler.decode_token)],
 )
+
+_TABELAS_EXTRAS_GARANTIDAS = False
+
+
+async def _garantir_tabelas_jornada_extras(db: AsyncSession) -> None:
+    """Garante de forma idempotente a existência das tabelas auxiliares da Jornada no SQLite sem alterar main.py."""
+    global _TABELAS_EXTRAS_GARANTIDAS
+    if _TABELAS_EXTRAS_GARANTIDAS:
+        return
+    ddl_stmts = [
+        """
+        CREATE TABLE IF NOT EXISTS navegacao_observacoes (
+            id VARCHAR PRIMARY KEY,
+            pac_codigo INTEGER NOT NULL,
+            prontuario VARCHAR NOT NULL,
+            tabela_origem VARCHAR NOT NULL,
+            numero_consulta_ref INTEGER,
+            data_consulta_ref VARCHAR,
+            texto TEXT NOT NULL,
+            status VARCHAR NOT NULL DEFAULT 'VIGENTE',
+            usuario_criacao VARCHAR,
+            perfil_criacao VARCHAR,
+            data_criacao VARCHAR NOT NULL,
+            data_encerramento VARCHAR,
+            usuario_encerramento VARCHAR,
+            motivo_encerramento VARCHAR
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS ix_nav_obs_pac ON navegacao_observacoes (pac_codigo)",
+        "CREATE INDEX IF NOT EXISTS ix_nav_obs_status ON navegacao_observacoes (status)",
+        """
+        CREATE TABLE IF NOT EXISTS navegacao_estado_paciente (
+            pac_codigo INTEGER PRIMARY KEY,
+            prontuario VARCHAR NOT NULL,
+            tabela_atual VARCHAR NOT NULL,
+            numero_consulta INTEGER,
+            data_consulta VARCHAR,
+            grade_sigla VARCHAR,
+            status_consulta VARCHAR,
+            atualizado_em VARCHAR NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS ix_nav_est_tab ON navegacao_estado_paciente (tabela_atual)",
+        """
+        CREATE TABLE IF NOT EXISTS navegacao_transicoes_aghu (
+            id VARCHAR PRIMARY KEY,
+            pac_codigo INTEGER NOT NULL,
+            prontuario VARCHAR NOT NULL,
+            tabela_origem VARCHAR,
+            tabela_destino VARCHAR NOT NULL,
+            numero_consulta INTEGER,
+            data_consulta VARCHAR,
+            grade_sigla VARCHAR,
+            grade_nome VARCHAR,
+            status_consulta VARCHAR,
+            data_deteccao VARCHAR NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS ix_nav_tr_pac ON navegacao_transicoes_aghu (pac_codigo)",
+    ]
+    for stmt in ddl_stmts:
+        await db.execute(text(stmt))
+    await db.commit()
+    _TABELAS_EXTRAS_GARANTIDAS = True
 
 # Cache em memória para os painéis da navegação (TTL de 60 segundos)
 _NAVEGACAO_PAINEIS_CACHE: Dict[int, Dict[str, Any]] = {}
@@ -314,7 +386,7 @@ def _mapear_status_consulta(
     """
     Mapeia o ret_seq do AGHU (agh.aac_retornos) e a data da consulta para os status das tabelas da Navegação:
     - Agendado (ret_seq 9 ou 20 com data >= hoje)
-    - Agendado (Data Passada) (ret_seq 9 ou 20 com data < hoje, indicando ausência de baixa/desfecho no AGHU)
+    - Agendado (data passada) (ret_seq 9 ou 20 com data < hoje)
     - Realizado (ret_seq 10 = PACIENTE ATENDIDO, 60 = EM ATENDIMENTO)
     - Falta do paciente (ret_seq 40 = PACIENTE FALTOU, 50 = PACIENTE DESISTIU CONS)
     - Falta do profissional (ret_seq 30 = PROFISSIONAL FALTOU)
@@ -336,8 +408,8 @@ def _mapear_status_consulta(
     if ret_seq in (9, 20) or ret_seq is None:
         if is_passada:
             return {
-                "status": "Agendado (Data Passada)",
-                "status_detalhe": "Agendado (Data Passada / Sem Desfecho)",
+                "status": "Agendado (data passada)",
+                "status_detalhe": "Agendado (data passada)",
                 "ret_seq": ret_seq or 9,
                 "is_passada": True,
             }
@@ -353,8 +425,8 @@ def _mapear_status_consulta(
         return {"status": "Falta do paciente", "status_detalhe": retorno_desc or "Falta do paciente", "ret_seq": ret_seq, "is_passada": is_passada}
     if is_passada:
         return {
-            "status": "Agendado (Data Passada)",
-            "status_detalhe": "Agendado (Data Passada / Sem Desfecho)",
+            "status": "Agendado (data passada)",
+            "status_detalhe": "Agendado (data passada)",
             "ret_seq": ret_seq,
             "is_passada": True,
         }
@@ -372,8 +444,17 @@ def _mapear_status_exame(sit_codigo: str, sit_desc: str) -> Dict[str, str]:
     return {"categoria": "OUTRO", "label": sit_desc.title() if sit_desc else cod, "cor": "cinza"}
 
 
-def _mapear_status_cirurgia(situacao: Optional[str]) -> Dict[str, str]:
+def _mapear_status_cirurgia(
+    situacao: Optional[str],
+    data_cirurgia: Optional[Any] = None,
+    hoje_date: Optional[Any] = None,
+) -> Dict[str, str]:
     cod = (situacao or "").strip().upper()
+    if hoje_date is None:
+        hoje_date = datetime.now().date()
+    dt_date = data_cirurgia.date() if isinstance(data_cirurgia, datetime) else data_cirurgia
+    if cod == "AGND" and dt_date is not None and dt_date < hoje_date:
+        return {"codigo": "AGND_PASSADA", "label": "Agendada (data passada)", "cor": "roxo"}
     mapa = {
         "RZDA": {"codigo": "RZDA", "label": "Realizada", "cor": "verde"},
         "AGND": {"codigo": "AGND", "label": "Agendada", "cor": "azul"},
@@ -383,6 +464,165 @@ def _mapear_status_cirurgia(situacao: Optional[str]) -> Dict[str, str]:
         "CANC": {"codigo": "CANC", "label": "Cancelada", "cor": "vermelho"},
     }
     return mapa.get(cod, {"codigo": cod or "OUTRO", "label": cod or "Não informado", "cor": "cinza"})
+
+
+def _agrupar_consultas_preop(
+    rows: List[Dict[str, Any]],
+    hoje_date: Optional[Any] = None,
+) -> Dict[int, List[Dict[str, Any]]]:
+    """
+    Agrupa todas as consultas pré-operatórias dentro da janela temporal por (pac_codigo, grade_sigla),
+    ordenando `ocorrencias` da mais antiga para a mais recente (ASC) e preservando a ocorrência mais
+    recente nos campos de topo para compatibilidade com filtros.
+    """
+    if hoje_date is None:
+        hoje_date = datetime.now().date()
+    grupos: Dict[tuple, List[tuple]] = {}
+    for idx, r in enumerate(rows):
+        pcod = int(r["pac_codigo"])
+        sigla_raw = str(r.get("grade_sigla") or "").strip()
+        sigla_key = sigla_raw.upper()
+        st_p = _mapear_status_consulta(
+            r.get("ret_seq"),
+            r.get("retorno_descricao") or "",
+            r.get("dt_consulta"),
+            hoje_date,
+        )
+        dt_val = r.get("dt_consulta")
+        if isinstance(dt_val, datetime):
+            dt_p = dt_val.strftime("%Y-%m-%d %H:%M")
+        else:
+            dt_p = str(dt_val or "").strip()
+        num_cons = int(r["numero_consulta"]) if r.get("numero_consulta") is not None else idx
+        grupos.setdefault((pcod, sigla_key), []).append((
+            (dt_p or "", num_cons, idx),
+            sigla_raw,
+            r.get("grade_nome") or "",
+            {
+                "grd_seq": r.get("grd_seq"),
+                "data": dt_p,
+                "status": st_p["status"],
+                "status_detalhe": st_p["status_detalhe"],
+            },
+        ))
+
+    preop_por_pac: Dict[int, List[Dict[str, Any]]] = {}
+    for (pcod, _sigla_key), itens in grupos.items():
+        itens.sort(key=lambda x: x[0])
+        ocorrencias = [it[3] for it in itens]
+        _k, latest_sigla, latest_nome, latest = itens[-1]
+        preop_por_pac.setdefault(pcod, []).append({
+            "sigla": latest_sigla,
+            "nome": latest_nome,
+            "grd_seq": latest["grd_seq"],
+            "data": latest["data"],
+            "status": latest["status"],
+            "status_detalhe": latest["status_detalhe"],
+            "ocorrencias": ocorrencias,
+        })
+    return preop_por_pac
+
+
+def _agrupar_exames_preop(
+    rows: List[Dict[str, Any]],
+    sigla_para_grupo: Dict[str, Dict[str, str]],
+) -> Dict[int, List[Dict[str, Any]]]:
+    """
+    Agrupa todas as solicitações não canceladas de exames pré-operatórios dentro da janela temporal
+    por (pac_codigo, exame_sigla), ordenando `ocorrencias` da mais antiga para a mais recente (ASC)
+    e preservando a ocorrência mais recente nos campos de topo.
+    """
+    grupos: Dict[tuple, List[tuple]] = {}
+    for idx, rx in enumerate(rows):
+        pcod = int(rx["pac_codigo"])
+        s_ex = str(rx.get("exame_sigla") or "").strip().upper()
+        st_ex = _mapear_status_exame(rx.get("sit_codigo") or "", rx.get("sit_descricao") or "")
+        dt_val = rx.get("data_exame")
+        if isinstance(dt_val, datetime):
+            dt_ex = dt_val.strftime("%Y-%m-%d %H:%M")
+        else:
+            dt_ex = str(dt_val or "").strip()
+        soe_seq = int(rx["soe_seq"]) if rx.get("soe_seq") is not None else idx
+        seqp = int(rx["seqp"]) if rx.get("seqp") is not None else 0
+        grupos.setdefault((pcod, s_ex), []).append((
+            (dt_ex or "", soe_seq, seqp, idx),
+            rx.get("exame_nome") or s_ex,
+            {
+                "data": dt_ex,
+                "sit_codigo": rx.get("sit_codigo"),
+                "status": st_ex["label"],
+                "status_categoria": st_ex["categoria"],
+                "cor": st_ex["cor"],
+            },
+        ))
+
+    exames_por_pac: Dict[int, List[Dict[str, Any]]] = {}
+    for (pcod, s_ex), itens in grupos.items():
+        itens.sort(key=lambda x: x[0])
+        ocorrencias = [it[2] for it in itens]
+        _k, latest_nome, latest = itens[-1]
+        grp_info = sigla_para_grupo.get(s_ex, {"grupo_id": "OUTRO", "grupo_nome": "Outros"})
+        exames_por_pac.setdefault(pcod, []).append({
+            "sigla": s_ex,
+            "nome": latest_nome,
+            "grupo_id": grp_info["grupo_id"],
+            "grupo_nome": grp_info["grupo_nome"],
+            "sit_codigo": latest["sit_codigo"],
+            "status": latest["status"],
+            "status_categoria": latest["status_categoria"],
+            "cor": latest["cor"],
+            "data": latest["data"],
+            "ocorrencias": ocorrencias,
+        })
+    return exames_por_pac
+
+
+def _agrupar_cirurgias_pos_apa(crg_raw: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Unifica registros de cirurgias pós-APA do mesmo procedimento (`procedimento_id` ou nome normalizado),
+    com `ocorrencias` ordenadas da mais antiga para a mais recente (ASC) e campos de topo preenchidos
+    pela ocorrência mais recente. Os cards resultantes ficam ordenados pela data mais recente (DESC).
+    """
+    grupos: Dict[tuple, List[Dict[str, Any]]] = {}
+    for c in crg_raw:
+        pid = c.get("procedimento_id")
+        if pid is not None:
+            chave = ("ID", int(pid))
+        else:
+            chave = ("NOME", str(c.get("procedimento_nome") or "").strip().upper())
+        grupos.setdefault(chave, []).append(c)
+
+    unificados: List[Dict[str, Any]] = []
+    for itens in grupos.values():
+        itens.sort(key=lambda x: (x.get("data") or "", int(x.get("crg_seq") or 0)))
+        ocorrencias = [
+            {
+                "crg_seq": it["crg_seq"],
+                "data": it["data"],
+                "data_iso": it["data_iso"],
+                "situacao_codigo": it["situacao_codigo"],
+                "status": it["status"],
+                "cor": it["cor"],
+            }
+            for it in itens
+        ]
+        latest = itens[-1]
+        unificados.append({
+            "crg_seq": latest["crg_seq"],
+            "data": latest["data"],
+            "data_iso": latest["data_iso"],
+            "procedimento_id": latest.get("procedimento_id"),
+            "procedimento_nome": latest.get("procedimento_nome") or "Procedimento não informado",
+            "especialidade_sigla": latest.get("especialidade_sigla") or "",
+            "especialidade_nome": latest.get("especialidade_nome") or "",
+            "situacao_codigo": latest["situacao_codigo"],
+            "status": latest["status"],
+            "cor": latest["cor"],
+            "ocorrencias": ocorrencias,
+        })
+
+    unificados.sort(key=lambda x: (x.get("data") or "", int(x.get("crg_seq") or 0)), reverse=True)
+    return unificados
 
 
 CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
@@ -433,9 +673,14 @@ CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
         },
     },
     "T4": {
+        "REAGENDAR_APA": {
+            "label": "Reagendar consulta APA",
+            "requer_acao": True,
+            "tipo": "SUBTABELA",
+        },
         "PACIENTE_PRONTO_LEC": {
             "label": "Paciente pronto no Sistema LEC",
-            "requer_acao": True,
+            "requer_acao": False,
             "tipo": "SUBTABELA",
         },
         "PROCEDIMENTO_JA_REALIZADO": {
@@ -487,7 +732,7 @@ def _descrever_local_navegacao(
     acao_realizada: bool = False,
 ) -> str:
     """
-    Retorna a descrição padronizada do local (Tabela › Subtabela › Subdivisão) na Jornada Pré-operatória
+    Retorna a descrição padronizada do local (Painel › Classificação › Subclassificação) na Jornada Pré-operatória
     para exibição exata das transições no menu Histórico (Ver Detalhes).
     """
     tab = (tabela_origem or "").strip().upper()
@@ -515,21 +760,17 @@ def _descrever_local_navegacao(
             "IMEDIATO": "2. Reagendamento imediato",
             "SOLICITADO": "3. Reagendamento solicitado",
         }
-        return f"{tab_nome} › Subtabela: {label_sub} › {mapa_sub.get(sub, sub)}"
+        return f"{tab_nome} › Classificação: {label_sub} › {mapa_sub.get(sub, sub)}"
 
     if cls_cod == "AGENDAR_APA":
         sub_lbl = "2. Agendamento solicitado" if acao_realizada else "1. Agendamento imediato"
-        return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
-
-    if cls_cod == "PACIENTE_PRONTO_LEC":
-        sub_lbl = "2. Reclassificação executada" if acao_realizada else "1. Reclassificação imediata"
-        return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
+        return f"{tab_nome} › Classificação: {label_sub} › {sub_lbl}"
 
     if requer_acao or meta.get("requer_acao"):
         sub_lbl = "2. Ações Solicitadas" if acao_realizada else "1. Ações Pendentes"
-        return f"{tab_nome} › Subtabela: {label_sub} › {sub_lbl}"
+        return f"{tab_nome} › Classificação: {label_sub} › {sub_lbl}"
 
-    return f"{tab_nome} › Subtabela: {label_sub}"
+    return f"{tab_nome} › Classificação: {label_sub}"
 
 
 def _serializar_classificacao(cls_obj: NavegacaoClassificacao) -> Dict[str, Any]:
@@ -549,7 +790,7 @@ def _serializar_classificacao(cls_obj: NavegacaoClassificacao) -> Dict[str, Any]
         "status_consulta_ref": cls_obj.status_consulta_ref,
         "classificacao": cls_obj.classificacao,
         "label": meta.get("label") or cls_obj.classificacao,
-        "requer_acao": bool(cls_obj.requer_acao),
+        "requer_acao": False if cls_obj.classificacao == "PACIENTE_PRONTO_LEC" else bool(cls_obj.requer_acao),
         "acao_realizada": bool(cls_obj.acao_realizada),
         "substatus_reagendamento": sub_reag,
         "data_reagendamento_pendente": dt_pendente,
@@ -584,12 +825,12 @@ def _classificacao_compativel_com_evento(
 
 
 NOMES_TABELAS_NAVEGACAO: Dict[str, str] = {
-    "T1_1": "Tabela 1.1 (Consulta EPO agendada)",
-    "T1_2": "Tabela 1.2 (Consulta EPO não realizada)",
-    "T2": "Tabela 2 (Consulta EPO realizada)",
-    "T3_1": "Tabela 3.1 (APA agendada)",
-    "T3_2": "Tabela 3.2 (APA não realizada)",
-    "T4": "Tabela 4 (APA realizada)",
+    "T1_1": "Consulta EPO agendada",
+    "T1_2": "Consulta EPO não realizada",
+    "T2": "Consulta EPO realizada",
+    "T3_1": "APA agendada",
+    "T3_2": "APA não realizada",
+    "T4": "APA realizada",
 }
 
 
@@ -620,11 +861,12 @@ def _verificar_permissao_navegacao(user_info: dict) -> None:
 async def obter_contagem_alertas_navegacao(
     db: AsyncSession = Depends(get_app_db_session),
 ):
-    """Retorna o total de alertas de ações pendentes (check ainda não dado) nas subtabelas do menu Navegação."""
+    """Retorna o total de alertas de ações pendentes (check ainda não dado) nas classificações do módulo Jornada Pré-operatória."""
     from sqlalchemy import func
     stmt = select(func.count(NavegacaoClassificacao.id)).where(
         NavegacaoClassificacao.requer_acao == 1,
         NavegacaoClassificacao.acao_realizada == 0,
+        NavegacaoClassificacao.classificacao != "PACIENTE_PRONTO_LEC",
     )
     res = await db.execute(stmt)
     total = int(res.scalar() or 0)
@@ -674,7 +916,7 @@ async def classificar_paciente_navegacao(
     if tab not in CLASSIFICACOES_POR_TABELA or cod_cls not in CLASSIFICACOES_POR_TABELA[tab]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Classificação '{cod_cls}' inválida para a tabela '{tab}'.",
+            detail=f"Classificação '{cod_cls}' inválida para o painel '{tab}'.",
         )
 
     meta = CLASSIFICACOES_POR_TABELA[tab][cod_cls]
@@ -696,14 +938,15 @@ async def classificar_paciente_navegacao(
                 detail="Ao classificar da Lista Principal, escolha apenas '1. Reagendamento futuro' (FUTURO) ou '2. Reagendamento imediato' (IMEDIATO).",
             )
         sub_reag = modo
+        esp_indicada = (payload.especialidade_indicada or "").strip() or None
         if modo == "FUTURO":
             requer_acao_bool = False
             dt_pendente = None
-            esp_indicada = None
         else:
             requer_acao_bool = True
             dt_pendente = now_str
-            esp_indicada = (payload.especialidade_indicada or "").strip() or None
+    elif cod_cls == "AGENDAR_APA":
+        esp_indicada = (payload.especialidade_indicada or "").strip() or None
 
     stmt = select(NavegacaoClassificacao).where(NavegacaoClassificacao.id == cls_id)
     res = await db.execute(stmt)
@@ -773,7 +1016,7 @@ async def classificar_paciente_navegacao(
         f"para o prontuário #{payload.prontuario} ({nome_pac_str}).\n"
         f"Transição: {local_origem} ➔ {local_destino}"
         f"{esp_ind_txt}\n"
-        f"Evento de referência no AGHU: Grade {grade_info} · Data da consulta: {payload.data_consulta_ref or '—'} · "
+        f"Evento de referência no AGHU: Especialidade {grade_info} · Data da consulta: {payload.data_consulta_ref or '—'} · "
         f"Status no AGHU: {payload.status_consulta_ref or '—'}."
     )
 
@@ -792,6 +1035,17 @@ async def classificar_paciente_navegacao(
         usuario=username,
     )
 
+    if cod_cls == "REALIZADA_SEM_REGISTRO_AGHU":
+        dest_tab = "T2" if tab == "T1_2" else ("T4" if tab == "T3_2" else None)
+        if dest_tab:
+            await _encerrar_observacoes_vigentes_paciente(
+                db=db,
+                pac_codigo=payload.pac_codigo,
+                motivo=f"Paciente realocado para {NOMES_TABELAS_NAVEGACAO.get(dest_tab, dest_tab)}",
+                usuario=username,
+                tabela_especifica=tab,
+            )
+
     await db.commit()
     invalidate_navegacao_cache()
     return _serializar_classificacao(obj)
@@ -804,7 +1058,7 @@ async def transicionar_classificacao_navegacao(
     user_info: dict = Depends(auth_handler.decode_token),
 ):
     """
-    Executa transições direcionadas nas subtabelas Reagendar consulta EPO (T1_2) e Reagendar consulta APA (T3_2):
+    Executa transições direcionadas nas classificações Reagendar consulta EPO (T1_2) e Reagendar consulta APA (T3_2 e T4):
     - De 1. Reagendamento futuro: -> IMEDIATO (com especialidade opcional), PRINCIPAL ou SEM_SEGUIMENTO
     - De 2. Reagendamento imediato: -> PRINCIPAL, FUTURO ou SEM_SEGUIMENTO
     - De 3. Reagendamento solicitado: -> PRINCIPAL, FUTURO, IMEDIATO ou SEM_SEGUIMENTO
@@ -819,7 +1073,7 @@ async def transicionar_classificacao_navegacao(
     if obj.classificacao not in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Transições direcionadas aplicam-se apenas às subtabelas Reagendar consulta EPO e Reagendar consulta APA.",
+            detail="Transições direcionadas aplicam-se apenas às classificações Reagendar consulta EPO e Reagendar consulta APA.",
         )
 
     sub_atual = _resolver_substatus_reagendamento(obj) or "IMEDIATO"
@@ -955,19 +1209,22 @@ async def transicionar_classificacao_navegacao(
         obj.requer_acao = 0
         obj.acao_realizada = 0
         obj.data_reagendamento_pendente = None
-        obj.especialidade_indicada = None
         obj.usuario_acao = None
         obj.data_acao = None
         local_destino = _descrever_local_navegacao(tab_orig, cls_orig, "FUTURO", False, False)
+        esp_ind_preserv = obj.especialidade_indicada
+        esp_ind_txt = f"\nEspecialidade cirúrgica indicada: {esp_ind_preserv}." if esp_ind_preserv else ""
 
         detalhes_hist = (
             f"Cancelou a solicitação{id_ref_txt} ({label_orig}): Reagendamento imediato cancelado na {tab_nome} "
             f"para o prontuário #{pront_str} ({nome_pac_str}), retornando para Reagendamento futuro.\n"
             f"Transição: {local_origem} ➔ {local_destino}"
+            f"{esp_ind_txt}"
             if vinha_de_imediato
             else f"[Jornada Pré-operatória · {tab_nome}] Desfez a classificação/marcação de '{label_orig}' do prontuário #{pront_str} ({nome_pac_str}), "
             f"retornando para Reagendamento futuro.\n"
             f"Transição: {local_origem} ➔ {local_destino}"
+            f"{esp_ind_txt}"
         )
         await registrar_evento_historico(
             db=db,
@@ -1148,7 +1405,7 @@ async def ticar_acao_classificacao_navegacao(
             solic_orig.status = "CONCLUIDO"
         detalhes_resp = (
             f"Aprovou a solicitação{id_ref_txt} ({label_cls}). "
-            f"Justificativa: Ação '{label_cls}' marcada como {termo_cumprimento} na subtabela da {tab_nome} "
+            f"Justificativa: Ação '{label_cls}' marcada como {termo_cumprimento} na classificação da {tab_nome} "
             f"para o prontuário #{obj.prontuario} ({nome_pac_str}).\n"
             f"Transição: {local_origem} ➔ {local_destino}"
             f"{esp_ind_txt}"
@@ -1298,10 +1555,618 @@ async def desfazer_classificacao_navegacao(
             dep_obj = res_dep.scalar_one_or_none()
             if dep_obj:
                 await db.delete(dep_obj)
+            await _encerrar_observacoes_vigentes_paciente(
+                db=db,
+                pac_codigo=pac_cod,
+                motivo=f"Paciente retornado para {NOMES_TABELAS_NAVEGACAO.get(tab_orig, tab_orig)}",
+                usuario=username,
+                tabela_especifica=tab_dependente,
+            )
 
     await db.commit()
     invalidate_navegacao_cache()
     return {"ok": True, "id": classificacao_id}
+
+
+# =========================================================================
+# Observações Vigentes e Linha do Tempo Única do Paciente na Jornada
+# =========================================================================
+
+
+def _serializar_observacao(obs: NavegacaoObservacao) -> Dict[str, Any]:
+    return {
+        "id": obs.id,
+        "pac_codigo": obs.pac_codigo,
+        "prontuario": obs.prontuario,
+        "tabela_origem": obs.tabela_origem,
+        "tabela_nome": NOMES_TABELAS_NAVEGACAO.get(obs.tabela_origem, obs.tabela_origem),
+        "numero_consulta_ref": obs.numero_consulta_ref,
+        "data_consulta_ref": obs.data_consulta_ref,
+        "texto": obs.texto,
+        "status": obs.status,
+        "vigente": obs.status == "VIGENTE",
+        "usuario_criacao": obs.usuario_criacao,
+        "perfil_criacao": obs.perfil_criacao,
+        "data_criacao": obs.data_criacao,
+        "data_encerramento": obs.data_encerramento,
+        "usuario_encerramento": obs.usuario_encerramento,
+        "motivo_encerramento": obs.motivo_encerramento,
+    }
+
+
+async def _encerrar_observacoes_vigentes_paciente(
+    db: AsyncSession,
+    pac_codigo: int,
+    motivo: str,
+    usuario: Optional[str] = None,
+    tabela_especifica: Optional[str] = None,
+) -> int:
+    await _garantir_tabelas_jornada_extras(db)
+    stmt = select(NavegacaoObservacao).where(
+        NavegacaoObservacao.pac_codigo == int(pac_codigo),
+        NavegacaoObservacao.status == "VIGENTE",
+    )
+    if tabela_especifica:
+        stmt = stmt.where(NavegacaoObservacao.tabela_origem == tabela_especifica)
+    res = await db.execute(stmt)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    encerradas = 0
+    for obs in res.scalars().all():
+        obs.status = "ENCERRADA"
+        obs.data_encerramento = now_str
+        obs.usuario_encerramento = usuario or "SISTEMA"
+        obs.motivo_encerramento = motivo
+        encerradas += 1
+    return encerradas
+
+
+async def _sincronizar_estados_e_observacoes(
+    db: AsyncSession,
+    listas_por_tabela: Dict[str, List[Dict[str, Any]]],
+) -> None:
+    """
+    Sincroniza em lote o estado de painel dos pacientes na Jornada:
+    1) Detecta realocações entre os 6 painéis e registra em `navegacao_transicoes_aghu`;
+    2) Encerra automaticamente observações VIGENTE cuja `tabela_origem` difere do painel atual do paciente;
+    3) Anexa `observacao_vigente` e `total_observacoes` a cada linha exibida nos painéis.
+    """
+    await _garantir_tabelas_jornada_extras(db)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    estado_atual_map: Dict[int, tuple] = {}
+    for tab_id, lista in listas_por_tabela.items():
+        for item in lista:
+            pcod = int(item["pac_codigo"])
+            estado_atual_map[pcod] = (tab_id, item)
+
+    res_est = await db.execute(select(NavegacaoEstadoPaciente))
+    estados_db: Dict[int, NavegacaoEstadoPaciente] = {
+        int(e.pac_codigo): e for e in res_est.scalars().all()
+    }
+
+    houve_alteracao = False
+    for pcod, (nova_tab, item) in estado_atual_map.items():
+        prev = estados_db.get(pcod)
+        num_c = item.get("numero_consulta")
+        dt_c = item.get("data_consulta")
+        grd_s = item.get("grade_sigla")
+        st_c = item.get("status")
+        if prev is None:
+            db.add(NavegacaoEstadoPaciente(
+                pac_codigo=pcod,
+                prontuario=str(item.get("prontuario") or ""),
+                tabela_atual=nova_tab,
+                numero_consulta=num_c,
+                data_consulta=dt_c,
+                grade_sigla=grd_s,
+                status_consulta=st_c,
+                atualizado_em=now_str,
+            ))
+            houve_alteracao = True
+        else:
+            mudou_tabela = prev.tabela_atual != nova_tab
+            mudou_evento = (
+                prev.numero_consulta != num_c
+                or (prev.data_consulta or "") != (dt_c or "")
+                or (prev.status_consulta or "") != (st_c or "")
+            )
+            if mudou_tabela:
+                # Registra transição automática do AGHU se não for mera promoção manual do mesmo número de consulta
+                mesma_consulta_promovida = bool(item.get("promovido_sem_registro")) and prev.numero_consulta == num_c
+                if not mesma_consulta_promovida:
+                    db.add(NavegacaoTransicaoAghu(
+                        id=str(uuid.uuid4()),
+                        pac_codigo=pcod,
+                        prontuario=str(item.get("prontuario") or prev.prontuario or ""),
+                        tabela_origem=prev.tabela_atual,
+                        tabela_destino=nova_tab,
+                        numero_consulta=num_c,
+                        data_consulta=dt_c,
+                        grade_sigla=grd_s,
+                        grade_nome=item.get("grade_nome"),
+                        status_consulta=st_c,
+                        data_deteccao=now_str,
+                    ))
+                prev.tabela_atual = nova_tab
+                prev.numero_consulta = num_c
+                prev.data_consulta = dt_c
+                prev.grade_sigla = grd_s
+                prev.status_consulta = st_c
+                prev.atualizado_em = now_str
+                houve_alteracao = True
+            elif mudou_evento:
+                prev.numero_consulta = num_c
+                prev.data_consulta = dt_c
+                prev.grade_sigla = grd_s
+                prev.status_consulta = st_c
+                prev.atualizado_em = now_str
+                houve_alteracao = True
+
+    res_obs = await db.execute(
+        select(NavegacaoObservacao).order_by(NavegacaoObservacao.data_criacao.desc())
+    )
+    todas_obs = res_obs.scalars().all()
+    obs_vigente_por_pac: Dict[int, Dict[str, Any]] = {}
+    total_obs_por_pac: Dict[int, int] = {}
+
+    for obs in todas_obs:
+        pcod = int(obs.pac_codigo)
+        total_obs_por_pac[pcod] = total_obs_por_pac.get(pcod, 0) + 1
+        if obs.status == "VIGENTE":
+            if pcod in estado_atual_map:
+                nova_tab, _it = estado_atual_map[pcod]
+                if nova_tab != obs.tabela_origem:
+                    obs.status = "ENCERRADA"
+                    obs.data_encerramento = now_str
+                    obs.usuario_encerramento = "AGHU"
+                    obs.motivo_encerramento = f"Paciente realocado para {NOMES_TABELAS_NAVEGACAO.get(nova_tab, nova_tab)}"
+                    houve_alteracao = True
+                    continue
+            if pcod not in obs_vigente_por_pac:
+                obs_vigente_por_pac[pcod] = _serializar_observacao(obs)
+
+    if houve_alteracao:
+        await db.commit()
+
+    for _tab_id, lista in listas_por_tabela.items():
+        for item in lista:
+            pcod = int(item["pac_codigo"])
+            item["observacao_vigente"] = obs_vigente_por_pac.get(pcod)
+            item["total_observacoes"] = total_obs_por_pac.get(pcod, 0)
+
+
+def _normalizar_data_ordenacao(dt_str: Optional[str]) -> str:
+    s = str(dt_str or "").strip().replace("T", " ")
+    if len(s) == 10:
+        return f"{s} 00:00:00"
+    if len(s) == 16:
+        return f"{s}:00"
+    return s[:19]
+
+
+def _montar_timeline_unica(
+    observacoes: List[Dict[str, Any]],
+    acoes_manuais: List[Dict[str, Any]],
+    consultas_aghu: List[Dict[str, Any]],
+    transicoes_aghu_db: List[Dict[str, Any]],
+    siglas_epo_set: set,
+    siglas_apa_set: set,
+    hoje_date: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Constrói a linha do tempo única do paciente na Jornada Pré-operatória ordenada
+    de cima para baixo da mais recente para a mais antiga (DESC), integrando:
+    1) Observações (vigente e anteriores);
+    2) Classificações/subclassificações manuais;
+    3) Eventos e transições entre painéis gerados pelo AGHU (nova consulta EPO ou nova consulta APA).
+    """
+    if hoje_date is None:
+        hoje_date = datetime.now().date()
+
+    obs_ordenadas = sorted(
+        observacoes,
+        key=lambda o: _normalizar_data_ordenacao(o.get("data_criacao")),
+        reverse=True,
+    )
+    obs_vigente = next((o for o in obs_ordenadas if o.get("status") == "VIGENTE"), None)
+
+    timeline: List[Dict[str, Any]] = []
+
+    # 1) Observações
+    for o in obs_ordenadas:
+        dt_ev = o.get("data_criacao") or ""
+        timeline.append({
+            "id": f"obs-{o.get('id')}",
+            "tipo_evento": "OBSERVACAO",
+            "data_evento": dt_ev,
+            "data_ordenacao": _normalizar_data_ordenacao(dt_ev),
+            "prioridade": 3 if o.get("status") == "VIGENTE" else 2,
+            "obs_id": o.get("id"),
+            "vigente": o.get("status") == "VIGENTE",
+            "status": o.get("status"),
+            "texto": o.get("texto"),
+            "tabela_origem": o.get("tabela_origem"),
+            "tabela_nome": o.get("tabela_nome") or NOMES_TABELAS_NAVEGACAO.get(o.get("tabela_origem") or "", o.get("tabela_origem") or ""),
+            "usuario": o.get("usuario_criacao") or "—",
+            "perfil": o.get("perfil_criacao") or "",
+            "data_encerramento": o.get("data_encerramento"),
+            "usuario_encerramento": o.get("usuario_encerramento"),
+            "motivo_encerramento": o.get("motivo_encerramento"),
+        })
+
+    # 2) Classificações / Subclassificações manuais (Histórico da Jornada)
+    for ac in acoes_manuais:
+        det = str(ac.get("detalhes") or "")
+        trans_m = re.search(r"(?:^|\n)\s*Transição:\s*([^\n]+?)\s*(?:➔|->)\s*([^\n]+)", det, re.IGNORECASE)
+        origem_txt = trans_m.group(1).strip() if trans_m else None
+        destino_txt = trans_m.group(2).strip() if trans_m else None
+        esp_m = re.search(r"(?:^|\n)\s*Especialidade cirúrgica indicada:\s*([^\n]+)", det, re.IGNORECASE)
+        esp_ind = esp_m.group(1).strip().rstrip(".") if esp_m else None
+        primeira_linha = det.splitlines()[0].strip() if det else ""
+        dt_ev = str(ac.get("data_criacao") or "")
+        timeline.append({
+            "id": f"cls-{ac.get('id')}",
+            "tipo_evento": "CLASSIFICACAO_MANUAL",
+            "data_evento": dt_ev,
+            "data_ordenacao": _normalizar_data_ordenacao(dt_ev),
+            "prioridade": 2,
+            "acao_tipo": ac.get("tipo"),
+            "evento_tipo": ac.get("evento_tipo"),
+            "status": ac.get("status"),
+            "origem": origem_txt,
+            "destino": destino_txt,
+            "especialidade_indicada": esp_ind,
+            "resumo": primeira_linha,
+            "usuario": ac.get("usuario") or "—",
+            "perfil": ac.get("perfil_executor") or "",
+        })
+
+    # 3) Eventos / Transições no AGHU (todas as consultas EPO e APA do paciente ordenadas ASC para inferir transições)
+    consultas_asc = sorted(
+        consultas_aghu,
+        key=lambda c: (
+            _normalizar_data_ordenacao(
+                c["dt_consulta"].strftime("%Y-%m-%d %H:%M")
+                if isinstance(c.get("dt_consulta"), datetime)
+                else str(c.get("dt_consulta") or "")
+            ),
+            int(c.get("numero_consulta") or 0),
+        ),
+    )
+    painel_anterior: Optional[str] = None
+    chaves_aghu_vistas = set()
+
+    for c in consultas_asc:
+        sigla = str(c.get("grade_sigla") or "").strip().upper()
+        dt_val = c.get("dt_consulta")
+        st_info = _mapear_status_consulta(
+            c.get("ret_seq"),
+            c.get("retorno_descricao") or "",
+            dt_val if isinstance(dt_val, datetime) else None,
+            hoje_date,
+        )
+        if isinstance(dt_val, datetime):
+            dt_str = dt_val.strftime("%Y-%m-%d %H:%M")
+            is_futuro = dt_val.date() > hoje_date
+        else:
+            dt_str = str(dt_val or "").strip()
+            is_futuro = False
+
+        is_apa = sigla in siglas_apa_set
+        etapa = "APA" if is_apa else "EPO"
+        if is_apa:
+            if st_info["status"] == "Agendado":
+                tab_dest = "T3_1"
+            elif st_info["status"] == "Realizado":
+                tab_dest = "T4"
+            else:
+                tab_dest = "T3_2"
+        else:
+            if st_info["status"] == "Agendado":
+                tab_dest = "T1_1"
+            elif st_info["status"] == "Realizado":
+                tab_dest = "T2"
+            else:
+                tab_dest = "T1_2"
+
+        tab_orig = painel_anterior if (painel_anterior and painel_anterior != tab_dest) else None
+        num_c = c.get("numero_consulta")
+        chaves_aghu_vistas.add((num_c, tab_dest))
+
+        timeline.append({
+            "id": f"aghu-{num_c}-{tab_dest}",
+            "tipo_evento": "EVENTO_AGHU",
+            "data_evento": dt_str,
+            "data_ordenacao": _normalizar_data_ordenacao(dt_str),
+            "prioridade": 1,
+            "etapa": etapa,
+            "numero_consulta": num_c,
+            "grade_sigla": c.get("grade_sigla") or sigla,
+            "grade_nome": c.get("grade_nome") or "",
+            "status_consulta": st_info["status_detalhe"] or st_info["status"],
+            "tabela_origem": tab_orig,
+            "tabela_origem_nome": NOMES_TABELAS_NAVEGACAO.get(tab_orig, tab_orig) if tab_orig else None,
+            "tabela_destino": tab_dest,
+            "tabela_destino_nome": NOMES_TABELAS_NAVEGACAO.get(tab_dest, tab_dest),
+            "futuro": is_futuro,
+            "fonte": "AGHU",
+        })
+        painel_anterior = tab_dest
+
+    # Complementa com transições detectadas em `navegacao_transicoes_aghu` ainda não representadas
+    for tr in transicoes_aghu_db:
+        chave_tr = (tr.get("numero_consulta"), tr.get("tabela_destino"))
+        if chave_tr in chaves_aghu_vistas:
+            continue
+        dt_ev = str(tr.get("data_deteccao") or tr.get("data_consulta") or "")
+        tab_orig = tr.get("tabela_origem")
+        tab_dest = tr.get("tabela_destino") or ""
+        etapa = "APA" if tab_dest.startswith("T3") or tab_dest == "T4" else "EPO"
+        timeline.append({
+            "id": f"aghu-tr-{tr.get('id')}",
+            "tipo_evento": "EVENTO_AGHU",
+            "data_evento": dt_ev,
+            "data_ordenacao": _normalizar_data_ordenacao(dt_ev),
+            "prioridade": 1,
+            "etapa": etapa,
+            "numero_consulta": tr.get("numero_consulta"),
+            "grade_sigla": tr.get("grade_sigla") or "",
+            "grade_nome": tr.get("grade_nome") or "",
+            "status_consulta": tr.get("status_consulta") or "",
+            "tabela_origem": tab_orig,
+            "tabela_origem_nome": NOMES_TABELAS_NAVEGACAO.get(tab_orig, tab_orig) if tab_orig else None,
+            "tabela_destino": tab_dest,
+            "tabela_destino_nome": NOMES_TABELAS_NAVEGACAO.get(tab_dest, tab_dest),
+            "futuro": False,
+            "fonte": "DETECCAO",
+        })
+
+    timeline.sort(
+        key=lambda ev: (ev.get("data_ordenacao") or "", int(ev.get("prioridade") or 0)),
+        reverse=True,
+    )
+
+    return {
+        "observacao_vigente": obs_vigente,
+        "total_observacoes": len(obs_ordenadas),
+        "observacoes": obs_ordenadas,
+        "timeline": timeline,
+    }
+
+
+class CriarObservacaoPayload(BaseModel):
+    pac_codigo: int
+    prontuario: str
+    nome_paciente: Optional[str] = None
+    tabela_origem: str  # T1_1, T1_2, T2, T3_1, T3_2, T4
+    numero_consulta_ref: Optional[int] = None
+    data_consulta_ref: Optional[str] = None
+    texto: str
+    perfil_executor: Optional[str] = None
+
+
+@router.post("/observacoes", response_model=dict)
+async def criar_observacao_navegacao(
+    payload: CriarObservacaoPayload,
+    db: AsyncSession = Depends(get_app_db_session),
+    user_info: dict = Depends(auth_handler.decode_token),
+):
+    """Registra uma nova observação vigente para o paciente no painel atual da Jornada Pré-operatória."""
+    _verificar_permissao_navegacao(user_info)
+    await _garantir_tabelas_jornada_extras(db)
+
+    tab = (payload.tabela_origem or "").strip().upper()
+    if tab not in NOMES_TABELAS_NAVEGACAO:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Painel de origem '{tab}' inválido para observação.",
+        )
+
+    texto_limpo = (payload.texto or "").strip()
+    if not texto_limpo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="O texto da observação não pode estar vazio.",
+        )
+
+    username = str(user_info.get("username") or user_info.get("sub") or "admin").strip()
+    perfil_exec = (payload.perfil_executor or "").strip() or _obter_perfil_ativo_usuario(user_info)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    # Encerra eventual observação vigente anterior do paciente (mantida no histórico da linha do tempo)
+    await _encerrar_observacoes_vigentes_paciente(
+        db=db,
+        pac_codigo=payload.pac_codigo,
+        motivo="Substituída por nova observação",
+        usuario=username,
+    )
+
+    obs = NavegacaoObservacao(
+        id=str(uuid.uuid4()),
+        pac_codigo=int(payload.pac_codigo),
+        prontuario=str(payload.prontuario).strip(),
+        tabela_origem=tab,
+        numero_consulta_ref=payload.numero_consulta_ref,
+        data_consulta_ref=payload.data_consulta_ref,
+        texto=texto_limpo,
+        status="VIGENTE",
+        usuario_criacao=username,
+        perfil_criacao=perfil_exec,
+        data_criacao=now_str,
+    )
+    db.add(obs)
+
+    tab_nome = NOMES_TABELAS_NAVEGACAO.get(tab, tab)
+    cod_pront_int = int(payload.prontuario) if str(payload.prontuario).strip().isdigit() else 0
+    nome_pac_str = (payload.nome_paciente or "").strip() or f"Paciente #{payload.prontuario}"
+    await registrar_evento_historico(
+        db=db,
+        tipo="NAV_OBSERVACAO",
+        origem_menu="Jornada Pré-operatória",
+        evento_tipo="EXECUCAO",
+        detalhes=(
+            f"[Jornada Pré-operatória · {tab_nome}] Observação vigente registrada "
+            f"para o prontuário #{payload.prontuario} ({nome_pac_str}):\n{texto_limpo}"
+        ),
+        status="CONCLUIDO",
+        especialidade="—",
+        procedimento=f"{tab_nome} · Observação",
+        codigo_paciente=cod_pront_int,
+        nome_paciente=nome_pac_str,
+        perfil_executor=perfil_exec,
+        usuario=username,
+    )
+
+    await db.commit()
+    invalidate_navegacao_cache()
+    return _serializar_observacao(obs)
+
+
+@router.post("/observacoes/{obs_id}/encerrar", response_model=dict)
+async def encerrar_observacao_navegacao(
+    obs_id: str,
+    db: AsyncSession = Depends(get_app_db_session),
+    user_info: dict = Depends(auth_handler.decode_token),
+):
+    """Encerra manualmente a vigência de uma observação, mantendo-a no histórico do paciente."""
+    _verificar_permissao_navegacao(user_info)
+    await _garantir_tabelas_jornada_extras(db)
+
+    res = await db.execute(select(NavegacaoObservacao).where(NavegacaoObservacao.id == obs_id))
+    obs = res.scalar_one_or_none()
+    if not obs:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Observação não encontrada.")
+
+    username = str(user_info.get("username") or user_info.get("sub") or "admin").strip()
+    if obs.status == "VIGENTE":
+        obs.status = "ENCERRADA"
+        obs.data_encerramento = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        obs.usuario_encerramento = username
+        obs.motivo_encerramento = "Encerrada manualmente"
+        await db.commit()
+        invalidate_navegacao_cache()
+
+    return _serializar_observacao(obs)
+
+
+@router.get("/paciente/{pac_codigo}/timeline", response_model=dict)
+async def obter_timeline_paciente_navegacao(
+    pac_codigo: int,
+    prontuario: str = Query("", description="Prontuário do paciente para cruzar classificações manuais no Histórico"),
+    db: AsyncSession = Depends(get_app_db_session),
+    aghu_db: AsyncSession = Depends(get_aghu_db_session),
+    user_info: dict = Depends(auth_handler.decode_token),
+):
+    """
+    Retorna a observação vigente, o histórico de observações anteriores e a linha do tempo única
+    (mais recente -> mais antiga) combinando observações, classificações/subclassificações manuais
+    e eventos/transições gerados pelo AGHU (consultas EPO e APA).
+    """
+    _verificar_permissao_navegacao(user_info)
+    await _garantir_tabelas_jornada_extras(db)
+
+    cfg = await _obter_ou_criar_config(db)
+    siglas_epo = [g["sigla"].strip().upper() for g in cfg.get("grades_epo", []) if g.get("ativo", True) and g.get("sigla")]
+    siglas_apa = [g["sigla"].strip().upper() for g in cfg.get("grades_apa", []) if g.get("ativo", True) and g.get("sigla")]
+    siglas_todas = list(dict.fromkeys(siglas_epo + siglas_apa))
+
+    # 1. Observações do paciente no SQLite
+    res_obs = await db.execute(
+        select(NavegacaoObservacao)
+        .where(NavegacaoObservacao.pac_codigo == int(pac_codigo))
+        .order_by(NavegacaoObservacao.data_criacao.desc())
+    )
+    obs_list = [_serializar_observacao(o) for o in res_obs.scalars().all()]
+
+    # 2. Classificações / Subclassificações manuais no Histórico (SQLite)
+    pront_clean = str(prontuario or "").strip()
+    if not pront_clean and obs_list:
+        pront_clean = str(obs_list[0].get("prontuario") or "")
+    acoes_list: List[Dict[str, Any]] = []
+    if pront_clean.isdigit():
+        res_ac = await db.execute(
+            select(Solicitacao)
+            .where(
+                Solicitacao.origem_menu.in_(["Jornada Pré-operatória", "Navegação"]),
+                Solicitacao.codigo_paciente == int(pront_clean),
+                Solicitacao.tipo != "NAV_OBSERVACAO",
+            )
+            .order_by(Solicitacao.data_criacao.desc())
+        )
+        for s_obj in res_ac.scalars().all():
+            acoes_list.append({
+                "id": s_obj.id,
+                "tipo": s_obj.tipo,
+                "evento_tipo": s_obj.evento_tipo,
+                "status": s_obj.status,
+                "detalhes": s_obj.detalhes,
+                "usuario": s_obj.usuario,
+                "perfil_executor": s_obj.perfil_executor,
+                "data_criacao": s_obj.data_criacao,
+            })
+
+    # 3. Transições AGHU detectadas e persistidas no SQLite
+    res_tr = await db.execute(
+        select(NavegacaoTransicaoAghu)
+        .where(NavegacaoTransicaoAghu.pac_codigo == int(pac_codigo))
+        .order_by(NavegacaoTransicaoAghu.data_deteccao.desc())
+    )
+    transicoes_db_list = [
+        {
+            "id": tr.id,
+            "tabela_origem": tr.tabela_origem,
+            "tabela_destino": tr.tabela_destino,
+            "numero_consulta": tr.numero_consulta,
+            "data_consulta": tr.data_consulta,
+            "grade_sigla": tr.grade_sigla,
+            "grade_nome": tr.grade_nome,
+            "status_consulta": tr.status_consulta,
+            "data_deteccao": tr.data_deteccao,
+        }
+        for tr in res_tr.scalars().all()
+    ]
+
+    # 4. Todas as consultas EPO e APA do paciente no AGHU (read-only)
+    consultas_aghu: List[Dict[str, Any]] = []
+    if aghu_db and siglas_todas:
+        sql_hist_cons = text("""
+            SELECT
+                c.numero AS numero_consulta,
+                c.dt_consulta AS dt_consulta,
+                c.ret_seq AS ret_seq,
+                COALESCE(r.descricao, '') AS retorno_descricao,
+                e.sigla AS grade_sigla,
+                e.nome_especialidade AS grade_nome
+            FROM agh.aac_consultas c
+            JOIN agh.aac_grade_agendamen_consultas g ON c.grd_seq = g.seq
+            JOIN agh.agh_especialidades e ON g.esp_seq = e.seq
+            LEFT JOIN agh.aac_retornos r ON c.ret_seq = r.seq
+            WHERE c.ind_sit_consulta = 'M'
+              AND c.pac_codigo = :pac_codigo
+              AND e.sigla = ANY(:siglas)
+            ORDER BY c.dt_consulta ASC, c.numero ASC
+        """)
+        res_c = await aghu_db.execute(
+            sql_hist_cons,
+            {"pac_codigo": int(pac_codigo), "siglas": siglas_todas},
+        )
+        consultas_aghu = [dict(r) for r in res_c.mappings().all()]
+
+    resultado = _montar_timeline_unica(
+        observacoes=obs_list,
+        acoes_manuais=acoes_list,
+        consultas_aghu=consultas_aghu,
+        transicoes_aghu_db=transicoes_db_list,
+        siglas_epo_set=set(siglas_epo),
+        siglas_apa_set=set(siglas_apa),
+        hoje_date=datetime.now().date(),
+    )
+
+    return {
+        "pac_codigo": int(pac_codigo),
+        "prontuario": pront_clean,
+        **resultado,
+    }
 
 
 @router.get("/paineis", response_model=dict)
@@ -1461,7 +2326,7 @@ async def obter_paineis_navegacao(
                 item_apa = {k: v for k, v in apa_atual.items() if k != "dt_obj"}
                 if item_apa["status"] == "Agendado":
                     tabela_3_1.append(item_apa)
-                elif item_apa["status"] in ("Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
+                elif item_apa["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
                     cls_32 = classif_por_pac_tab.get((pcod, "T3_2"))
                     if _classificacao_compativel_com_evento(cls_32, item_apa):
                         classificacoes_ativas_ids.add(cls_32.id)
@@ -1499,7 +2364,7 @@ async def obter_paineis_navegacao(
                 item_epo = {k: v for k, v in epo_atual.items() if k != "dt_obj"}
                 if item_epo["status"] == "Agendado":
                     tabela_1_1.append(item_epo)
-                elif item_epo["status"] in ("Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
+                elif item_epo["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
                     cls_12 = classif_por_pac_tab.get((pcod, "T1_2"))
                     if _classificacao_compativel_com_evento(cls_12, item_epo):
                         classificacoes_ativas_ids.add(cls_12.id)
@@ -1561,11 +2426,12 @@ async def obter_paineis_navegacao(
         pac_codigos_2_e_4 = list({item["pac_codigo"] for item in (tabela_2 + tabela_4)})
         hoje_date = datetime.now().date()
 
-        # 1) Consultas Pré-Operatórias mais recentes por (pac_codigo, grade_sigla)
+        # 1) Todas as Consultas Pré-Operatórias na janela temporal agrupadas por (pac_codigo, grade_sigla)
         preop_por_pac: Dict[int, List[Dict[str, Any]]] = {}
         if siglas_preop:
             sql_preop = text("""
-                SELECT DISTINCT ON (c.pac_codigo, e.sigla)
+                SELECT
+                    c.numero AS numero_consulta,
                     c.pac_codigo AS pac_codigo,
                     e.sigla AS grade_sigla,
                     e.nome_especialidade AS grade_nome,
@@ -1581,25 +2447,18 @@ async def obter_paineis_navegacao(
                   AND c.pac_codigo = ANY(:pac_codigos)
                   AND e.sigla = ANY(:siglas_preop)
                   AND c.dt_consulta >= CURRENT_DATE - (:meses * INTERVAL '1 month')
-                ORDER BY c.pac_codigo, e.sigla, c.dt_consulta DESC
+                ORDER BY c.pac_codigo, e.sigla, c.dt_consulta ASC, c.numero ASC
             """)
             res_preop = await aghu_db.execute(
                 sql_preop,
                 {"pac_codigos": pac_codigos_2_e_4, "siglas_preop": siglas_preop, "meses": meses},
             )
-            for r in res_preop.mappings().all():
-                st_p = _mapear_status_consulta(r["ret_seq"], r["retorno_descricao"], r["dt_consulta"], hoje_date)
-                dt_p = r["dt_consulta"].strftime("%Y-%m-%d %H:%M") if r["dt_consulta"] else ""
-                preop_por_pac.setdefault(int(r["pac_codigo"]), []).append({
-                    "sigla": r["grade_sigla"],
-                    "nome": r["grade_nome"],
-                    "grd_seq": r["grd_seq"],
-                    "data": dt_p,
-                    "status": st_p["status"],
-                    "status_detalhe": st_p["status_detalhe"],
-                })
+            preop_por_pac = _agrupar_consultas_preop(
+                [dict(r) for r in res_preop.mappings().all()],
+                hoje_date=hoje_date,
+            )
 
-        # 2) Exames Pré-Operatórios solicitados mais recentes por (pac_codigo, exame_sigla)
+        # 2) Todos os Exames Pré-Operatórios não cancelados na janela temporal agrupados por (pac_codigo, exame_sigla)
         sigla_para_grupo: Dict[str, Dict[str, str]] = {}
         padroes_texto_grupos: List[Dict[str, str]] = []
 
@@ -1634,7 +2493,9 @@ async def obter_paineis_navegacao(
         todas_siglas_exames = list(sigla_para_grupo.keys())
         if todas_siglas_exames:
             sql_exames = text("""
-                SELECT DISTINCT ON (atd.pac_codigo, ise.ufe_ema_exa_sigla)
+                SELECT
+                    ise.soe_seq AS soe_seq,
+                    ise.seqp AS seqp,
                     atd.pac_codigo AS pac_codigo,
                     ise.ufe_ema_exa_sigla AS exame_sigla,
                     COALESCE(NULLIF(TRIM(exa.descricao_usual), ''), exa.descricao) AS exame_nome,
@@ -1650,28 +2511,16 @@ async def obter_paineis_navegacao(
                   AND ise.ufe_ema_exa_sigla = ANY(:siglas_exames)
                   AND ise.sit_codigo <> 'CA'
                   AND soe.criado_em >= CURRENT_DATE - (:meses * INTERVAL '1 month')
-                ORDER BY atd.pac_codigo, ise.ufe_ema_exa_sigla, COALESCE(ise.dthr_programada, soe.criado_em) DESC
+                ORDER BY atd.pac_codigo, ise.ufe_ema_exa_sigla, COALESCE(ise.dthr_programada, soe.criado_em) ASC, ise.soe_seq ASC, ise.seqp ASC
             """)
             res_exames = await aghu_db.execute(
                 sql_exames,
                 {"pac_codigos": pac_codigos_2_e_4, "siglas_exames": todas_siglas_exames, "meses": meses},
             )
-            for rx in res_exames.mappings().all():
-                s_ex = str(rx["exame_sigla"] or "").strip().upper()
-                grp_info = sigla_para_grupo.get(s_ex, {"grupo_id": "OUTRO", "grupo_nome": "Outros"})
-                st_ex = _mapear_status_exame(rx["sit_codigo"], rx["sit_descricao"])
-                dt_ex = rx["data_exame"].strftime("%Y-%m-%d %H:%M") if rx["data_exame"] else ""
-                exames_por_pac.setdefault(int(rx["pac_codigo"]), []).append({
-                    "sigla": s_ex,
-                    "nome": rx["exame_nome"],
-                    "grupo_id": grp_info["grupo_id"],
-                    "grupo_nome": grp_info["grupo_nome"],
-                    "sit_codigo": rx["sit_codigo"],
-                    "status": st_ex["label"],
-                    "status_categoria": st_ex["categoria"],
-                    "cor": st_ex["cor"],
-                    "data": dt_ex,
-                })
+            exames_por_pac = _agrupar_exames_preop(
+                [dict(rx) for rx in res_exames.mappings().all()],
+                sigla_para_grupo=sigla_para_grupo,
+            )
 
         for item in (tabela_2 + tabela_4):
             pcod = item["pac_codigo"]
@@ -1714,6 +2563,7 @@ async def obter_paineis_navegacao(
             sql_cirurgias,
             {"pac_codigos": pac_codigos_4, "meses": meses},
         )
+        hoje_date_crg = datetime.now().date()
         cirurgias_por_pac: Dict[int, List[Dict[str, Any]]] = {}
         for rc in res_cirurgias.mappings().all():
             dt_base = rc["data_cirurgia"]
@@ -1725,7 +2575,7 @@ async def obter_paineis_navegacao(
                 dt_fmt = dthr_ref.strftime("%Y-%m-%d %H:%M")
             else:
                 dt_fmt = dt_date_str
-            st_c = _mapear_status_cirurgia(rc["situacao"])
+            st_c = _mapear_status_cirurgia(rc["situacao"], dt_base, hoje_date_crg)
             cirurgias_por_pac.setdefault(int(rc["pac_codigo"]), []).append({
                 "crg_seq": int(rc["crg_seq"]),
                 "data": dt_fmt,
@@ -1742,12 +2592,11 @@ async def obter_paineis_navegacao(
         for item in tabela_4:
             pcod = item["pac_codigo"]
             dt_apa_date = (item.get("data_consulta") or "")[:10]
-            crg_list = [
+            crg_raw = [
                 c_item for c_item in cirurgias_por_pac.get(pcod, [])
                 if not dt_apa_date or c_item["data_iso"] >= dt_apa_date
             ]
-            crg_list.sort(key=lambda x: (x["data"] or "", x["crg_seq"]), reverse=True)
-            item["cirurgias_pos_apa"] = crg_list
+            item["cirurgias_pos_apa"] = _agrupar_cirurgias_pos_apa(crg_raw)
 
     # Ordenações especificadas para cada tabela:
     # Todas as 6 tabelas (1.1, 1.2, 2, 3.1, 3.2 e 4): da data mais antiga para a mais recente (ASC)
@@ -1757,6 +2606,19 @@ async def obter_paineis_navegacao(
     tabela_3_1.sort(key=lambda x: (x["data_consulta"] or "9999-99-99", x["nome_paciente"]))
     tabela_3_2.sort(key=lambda x: (x["data_consulta"] or "9999-99-99", x["nome_paciente"]))
     tabela_4.sort(key=lambda x: (x["data_consulta"] or "9999-99-99", x["nome_paciente"]))
+
+    # Sincroniza em lote transições AGHU + encerramento automático de observações vigentes ao mudar de painel
+    await _sincronizar_estados_e_observacoes(
+        db,
+        {
+            "T1_1": tabela_1_1,
+            "T1_2": tabela_1_2,
+            "T2": tabela_2,
+            "T3_1": tabela_3_1,
+            "T3_2": tabela_3_2,
+            "T4": tabela_4,
+        },
+    )
 
     payload_out = {
         "atualizado_em": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
