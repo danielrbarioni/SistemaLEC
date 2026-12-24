@@ -530,7 +530,7 @@
           </button>
         </div>
 
-        <!-- Subdivisão padrão em 2 estágios (Agendar consulta APA na T2 e Paciente pronto no Sistema LEC na T4) -->
+        <!-- Subdivisão padrão em 2 estágios (Agendar consulta APA na T2) -->
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <!-- Sub-aba 1: Pendente (vermelho — Agendamento imediato na T2 / Reclassificação imediata na T4) -->
           <button
@@ -636,7 +636,7 @@
 
         <div
           class="grid grid-cols-1 sm:grid-cols-2 gap-3"
-          :class="abaAtiva === 'T1_2' || abaAtiva === 'T2' || abaAtiva === 'T3_2' || abaAtiva === 'T4' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'"
+          :class="abaAtiva === 'T1_2' || abaAtiva === 'T2' || abaAtiva === 'T3_2' || abaAtiva === 'T4' ? 'md:grid-cols-4' : 'md:grid-cols-3'"
         >
           <!-- 1. Buscar Prontuário ou Nome -->
           <div class="form-group">
@@ -688,16 +688,6 @@
               <option value="">Todos os status realizados</option>
               <option value="Realizado">Realizado (registrado no AGHU)</option>
               <option value="Realizado (sem registro no AGHU)">Realizado (sem registro no AGHU)</option>
-            </select>
-          </div>
-
-          <!-- 5. Filtro de Observação Vigente (disponível em todos os 6 painéis, classificações e subclassificações) -->
-          <div class="form-group">
-            <label class="form-label font-semibold text-xs">Observação vigente</label>
-            <select v-model="filtroObservacaoVigente" class="form-control text-xs py-1.5">
-              <option value="">Todos os pacientes</option>
-              <option value="COM_VIGENTE">Com observação vigente</option>
-              <option value="SEM_VIGENTE">Sem observação vigente</option>
             </select>
           </div>
         </div>
@@ -809,6 +799,37 @@
               </optgroup>
             </select>
           </div>
+        </div>
+
+        <!-- Filtro de Observação Vigente (Checkboxes no padrão de Pacientes LEC, disponível em todos os 6 painéis, classificações e subclassificações) -->
+        <div class="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label
+            class="flex items-center space-x-2 cursor-pointer select-none border px-3.5 py-2 rounded-lg transition shadow-sm"
+            :class="filtroApenasComObservacaoVigente
+              ? 'bg-amber-50 border-amber-300 hover:bg-amber-100/70'
+              : 'bg-slate-50 border-slate-200 hover:bg-slate-100'"
+          >
+            <input
+              type="checkbox"
+              v-model="filtroApenasComObservacaoVigente"
+              class="h-4 w-4 text-amber-600 rounded border-gray-300 focus:ring-amber-500 cursor-pointer"
+            />
+            <span class="text-xs font-bold text-slate-700">Exibir apenas pacientes com observação vigente</span>
+          </label>
+
+          <label
+            class="flex items-center space-x-2 cursor-pointer select-none border px-3.5 py-2 rounded-lg transition shadow-sm"
+            :class="filtroApenasSemObservacaoVigente
+              ? 'bg-indigo-50 border-indigo-300 hover:bg-indigo-100/70'
+              : 'bg-slate-50 border-slate-200 hover:bg-slate-100'"
+          >
+            <input
+              type="checkbox"
+              v-model="filtroApenasSemObservacaoVigente"
+              class="h-4 w-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer"
+            />
+            <span class="text-xs font-bold text-slate-700">Exibir apenas pacientes sem observação vigente</span>
+          </label>
         </div>
       </div>
     </Card>
@@ -1419,7 +1440,7 @@
                   </div>
                 </div>
 
-                <!-- Card padrão para as demais classificações (T2 Agendar APA, T4 Paciente pronto LEC, Sem seguimento, Procedimento já realizado) -->
+                <!-- Card padrão para as demais classificações (T2 Agendar APA, T4 Paciente "liberado para cirurgia" no Sistema LEC, Sem seguimento, Procedimento já realizado) -->
                 <div
                   v-else
                   class="p-2 rounded-xl border text-[11px] space-y-1.5 shadow-2xs"
@@ -1471,7 +1492,7 @@
                     <span class="truncate">Esp. indicada: {{ row.classificacao_info.especialidade_indicada }}</span>
                   </div>
 
-                  <!-- Selo de confirmação para Paciente pronto no Sistema LEC -->
+                  <!-- Selo de confirmação para Paciente "liberado para cirurgia" no Sistema LEC -->
                   <div
                     v-if="row.classificacao_info.classificacao === 'PACIENTE_PRONTO_LEC'"
                     class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300"
@@ -1834,7 +1855,7 @@
             </select>
           </div>
 
-          <!-- Check obrigatório de confirmação (ex.: Paciente pronto no Sistema LEC) -->
+          <!-- Check obrigatório de confirmação (ex.: Paciente "liberado para cirurgia" no Sistema LEC) -->
           <label
             v-if="modalConfirmacao.requerConfirmacaoCheck"
             class="flex items-start space-x-2.5 p-3 rounded-xl border-2 cursor-pointer transition"
@@ -2442,8 +2463,16 @@ const filtroProntuario = ref('');
 const filtroDataDe = ref('');
 const filtroDataAte = ref('');
 const filtroStatusConsulta = ref('');
-const filtroObservacaoVigente = ref('');
+const filtroApenasComObservacaoVigente = ref(false);
+const filtroApenasSemObservacaoVigente = ref(false);
 const gradesSelecionadasFiltro = ref<string[]>([]);
+
+watch(filtroApenasComObservacaoVigente, (val) => {
+  if (val) filtroApenasSemObservacaoVigente.value = false;
+});
+watch(filtroApenasSemObservacaoVigente, (val) => {
+  if (val) filtroApenasComObservacaoVigente.value = false;
+});
 
 // Filtros adicionais das Tabelas 2 e 4 (Exames Pré-Op e Consultas Pré-Op)
 const filtroGrupoExame22 = ref('');
@@ -2547,7 +2576,7 @@ const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
       vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
     },
     T4: {
-      verde: `Verde claro (${verde}): Reagendamento solicitado + Paciente pronto no Sistema LEC + Procedimento já realizado + Sem seguimento cirúrgico`,
+      verde: `Verde claro (${verde}): Reagendamento solicitado + Paciente "liberado para cirurgia" no Sistema LEC + Procedimento já realizado + Sem seguimento cirúrgico`,
       amarelo: `Amarelo claro (${amarelo}): Lista Principal + Reagendamento futuro`,
       vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
     },
@@ -2764,7 +2793,7 @@ const subtabelasAbaAtual = computed(() => {
     verde = rowsSub.length;
     const lblVerde =
       cod === 'PACIENTE_PRONTO_LEC'
-        ? 'Paciente pronto no Sistema LEC'
+        ? 'Paciente "liberado para cirurgia" no Sistema LEC'
         : (cod === 'PROCEDIMENTO_JA_REALIZADO' ? 'Procedimento já realizado' : 'Sem seguimento cirúrgico');
     return {
       total: rowsSub.length,
@@ -2804,7 +2833,7 @@ const subtabelasAbaAtual = computed(() => {
     return [
       { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal', descricao: 'Pacientes com APA realizada aguardando ação', ...resumoSub('PRINCIPAL') },
       { id: 'REAGENDAR_APA', icone: '📅', titulo: 'Classificação: Reagendar consulta APA', descricao: 'Solicitação de reagendamento de APA', ...resumoSub('REAGENDAR_APA') },
-      { id: 'PACIENTE_PRONTO_LEC', icone: '🏥', titulo: 'Classificação: Paciente pronto no Sistema LEC', descricao: 'Sinalizar paciente pronto no Sistema LEC', ...resumoSub('PACIENTE_PRONTO_LEC') },
+      { id: 'PACIENTE_PRONTO_LEC', icone: '🏥', titulo: 'Classificação: Paciente "liberado para cirurgia" no Sistema LEC', descricao: 'Sinalizar paciente "liberado para cirurgia" no Sistema LEC', ...resumoSub('PACIENTE_PRONTO_LEC') },
       { id: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', titulo: 'Classificação: Procedimento já realizado', descricao: 'Procedimento cirúrgico já realizado (manual)', ...resumoSub('PROCEDIMENTO_JA_REALIZADO') },
       { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Classificação: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', ...resumoSub('SEM_SEGUIMENTO') },
     ];
@@ -2836,7 +2865,7 @@ const opcoesClassificacaoAbaAtual = computed(() => {
   if (abaAtiva.value === 'T4') {
     return [
       { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA (futuro ou imediato com alerta)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
-      { codigo: 'PACIENTE_PRONTO_LEC', icone: '🏥', label: 'Paciente pronto no Sistema LEC', hint: 'Classifica o paciente como pronto no Sistema LEC mediante confirmação (sem pendência)', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
+      { codigo: 'PACIENTE_PRONTO_LEC', icone: '🏥', label: 'Paciente "liberado para cirurgia" no Sistema LEC', hint: 'Classifica o paciente como "liberado para cirurgia" no Sistema LEC mediante confirmação (sem pendência)', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', label: 'Procedimento já realizado', hint: 'Segrega manualmente o paciente para a classificação Procedimento já realizado', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
     ];
@@ -3152,7 +3181,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
             ? (isAgend ? ' e gerará um alerta de ação pendente até ser marcada como solicitada.' : ' e gerará um alerta de ação pendente.')
             : '.'
         }`,
-    textoBotaoConfirmar: isProntoLec ? 'Confirmar Paciente Pronto no LEC' : 'Confirmar Classificação',
+    textoBotaoConfirmar: isProntoLec ? 'Confirmar "Liberado para cirurgia" no LEC' : 'Confirmar Classificação',
     variantBtn: isProntoLec ? 'success' : 'primary',
     row,
     codigoClassificacao: opt.codigo,
@@ -3161,7 +3190,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
     requerConfirmacaoCheck: isProntoLec,
     confirmacaoCheckMarcada: false,
     textoConfirmacaoCheck: isProntoLec
-      ? 'Confirmo que este paciente já foi colocado com o status "Pronto" no Sistema LEC.'
+      ? 'Confirmo que este paciente já foi colocado com o status "Liberado para cirurgia" no Sistema LEC.'
       : '',
   };
 };
@@ -3389,7 +3418,8 @@ const limparFiltrosTabela = () => {
   filtroDataDe.value = '';
   filtroDataAte.value = '';
   filtroStatusConsulta.value = '';
-  filtroObservacaoVigente.value = '';
+  filtroApenasComObservacaoVigente.value = false;
+  filtroApenasSemObservacaoVigente.value = false;
   gradesSelecionadasFiltro.value = [];
   filtroGrupoExame22.value = '';
   filtroSituacaoExames22.value = '';
@@ -3684,10 +3714,10 @@ const aplicarFiltrosDaTela = (
   }
 
   // 4.1. Filtro de Observação Vigente (aplicável em qualquer painel/classificação/subclassificação)
-  if (filtroObservacaoVigente.value === 'COM_VIGENTE' && !row.observacao_vigente) {
+  if (filtroApenasComObservacaoVigente.value && !row.observacao_vigente) {
     return false;
   }
-  if (filtroObservacaoVigente.value === 'SEM_VIGENTE' && row.observacao_vigente) {
+  if (filtroApenasSemObservacaoVigente.value && row.observacao_vigente) {
     return false;
   }
 
@@ -3808,7 +3838,8 @@ watch([
   filtroDataDe,
   filtroDataAte,
   filtroStatusConsulta,
-  filtroObservacaoVigente,
+  filtroApenasComObservacaoVigente,
+  filtroApenasSemObservacaoVigente,
   gradesSelecionadasFiltro,
   filtroGrupoExame22,
   filtroSituacaoExames22,
@@ -4056,8 +4087,10 @@ const obterResumoFiltrosAplicadosExportacao = (abaId: AbaTabelaId) => {
     partes.push(`Status da ${labelConsulta}="${filtroStatusConsulta.value}"`);
   }
 
-  if (filtroObservacaoVigente.value) {
-    partes.push(`Observação vigente="${filtroObservacaoVigente.value === 'COM_VIGENTE' ? 'Com observação vigente' : 'Sem observação vigente'}"`);
+  if (filtroApenasComObservacaoVigente.value) {
+    partes.push('Observação vigente="Com observação vigente"');
+  } else if (filtroApenasSemObservacaoVigente.value) {
+    partes.push('Observação vigente="Sem observação vigente"');
   }
 
   if (gradesSelecionadasFiltro.value.length > 0) {
@@ -4581,8 +4614,8 @@ const exportarTabelaExcel = () => {
           incluirEspIndicada: true,
         },
         {
-          nomeAba: 'Paciente pronto no LEC',
-          nomeSubtabelaTitulo: 'Classificação: Paciente pronto no Sistema LEC',
+          nomeAba: 'Liberado p cirurgia no LEC',
+          nomeSubtabelaTitulo: 'Classificação: Paciente "liberado para cirurgia" no Sistema LEC',
           filtroSub: { subtabela: 'PACIENTE_PRONTO_LEC' }
         },
         {

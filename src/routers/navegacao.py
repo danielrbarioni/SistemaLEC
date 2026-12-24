@@ -679,7 +679,7 @@ CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
             "tipo": "SUBTABELA",
         },
         "PACIENTE_PRONTO_LEC": {
-            "label": "Paciente pronto no Sistema LEC",
+            "label": 'Paciente "liberado para cirurgia" no Sistema LEC',
             "requer_acao": False,
             "tipo": "SUBTABELA",
         },

@@ -97,7 +97,7 @@
                 <option value="NAV_REAGENDAR_EPO">Reagendar consulta EPO</option>
                 <option value="NAV_AGENDAR_APA">Agendar consulta APA</option>
                 <option value="NAV_REAGENDAR_APA">Reagendar consulta APA</option>
-                <option value="NAV_PACIENTE_PRONTO_LEC">Paciente pronto no Sistema LEC</option>
+                <option value="NAV_PACIENTE_PRONTO_LEC">Paciente "liberado para cirurgia" no Sistema LEC</option>
                 <option value="NAV_PROCEDIMENTO_JA_REALIZADO">Procedimento já realizado</option>
                 <option value="NAV_SEM_SEGUIMENTO">Sem seguimento cirúrgico</option>
                 <option value="NAV_REALIZADA_SEM_REGISTRO_AGHU">Realizada (sem registro no AGHU)</option>
@@ -1490,7 +1490,7 @@ const formatarTipo = (tipo: string) => {
     case 'NAV_REAGENDAR_EPO': return 'Reagendar consulta EPO';
     case 'NAV_AGENDAR_APA': return 'Agendar consulta APA';
     case 'NAV_REAGENDAR_APA': return 'Reagendar consulta APA';
-    case 'NAV_PACIENTE_PRONTO_LEC': return 'Paciente pronto no Sistema LEC';
+    case 'NAV_PACIENTE_PRONTO_LEC': return 'Paciente "liberado para cirurgia" no Sistema LEC';
     case 'NAV_PROCEDIMENTO_JA_REALIZADO': return 'Procedimento já realizado';
     case 'NAV_SEM_SEGUIMENTO': return 'Sem seguimento cirúrgico';
     case 'NAV_REALIZADA_SEM_REGISTRO_AGHU': return 'Realizada (sem registro no AGHU)';
