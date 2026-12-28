@@ -697,7 +697,7 @@ CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
 }
 
 
-CLASSIFICACOES_REAGENDAMENTO_TRIPLO = {"REAGENDAR_EPO", "REAGENDAR_APA"}
+CLASSIFICACOES_REAGENDAMENTO_TRIPLO = {"REAGENDAR_EPO"}
 
 
 def _normalizar_substatus_reagendamento(valor: Optional[str]) -> Optional[str]:
@@ -999,6 +999,10 @@ def _descrever_local_navegacao(
         sub_lbl = "2. Agendamento solicitado" if acao_realizada else "1. Agendamento imediato"
         return f"{tab_nome} › Classificação: {label_sub} › {sub_lbl}"
 
+    if cls_cod == "REAGENDAR_APA":
+        sub_lbl = "2. Reagendamento solicitado" if acao_realizada else "1. Reagendamento imediato"
+        return f"{tab_nome} › Classificação: {label_sub} › {sub_lbl}"
+
     if requer_acao or meta.get("requer_acao"):
         sub_lbl = "2. Ações Solicitadas" if acao_realizada else "1. Ações Pendentes"
         return f"{tab_nome} › Classificação: {label_sub} › {sub_lbl}"
@@ -1178,7 +1182,7 @@ async def classificar_paciente_navegacao(
         else:
             requer_acao_bool = True
             dt_pendente = now_str
-    elif cod_cls == "AGENDAR_APA":
+    elif cod_cls in ("AGENDAR_APA", "REAGENDAR_APA"):
         esp_indicada = (payload.especialidade_indicada or "").strip() or None
 
     stmt = select(NavegacaoClassificacao).where(NavegacaoClassificacao.id == cls_id)

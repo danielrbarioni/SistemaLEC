@@ -1674,17 +1674,21 @@ const extrairTransicaoJornada = (solic: any): { origem: string; destino: string;
     detalhes.match(/Desfez a classificação\s+'([^']+)'/i);
   const labelCls = (labelMatch?.[1] || formatarTipo(tipo) || tipo).trim();
 
-  const isReagTriplo = tipo === 'NAV_REAGENDAR_EPO' || tipo === 'NAV_REAGENDAR_APA';
+  const isReagTriplo = tipo === 'NAV_REAGENDAR_EPO';
   const subPend = isReagTriplo
     ? '2. Reagendamento imediato'
     : (tipo === 'NAV_AGENDAR_APA'
         ? '1. Agendamento imediato'
-        : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '1. Reclassificação imediata' : '1. Ações Pendentes'));
+        : (tipo === 'NAV_REAGENDAR_APA'
+            ? '1. Reagendamento imediato'
+            : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '1. Reclassificação imediata' : '1. Ações Pendentes')));
   const subConc = isReagTriplo
     ? '3. Reagendamento solicitado'
     : (tipo === 'NAV_AGENDAR_APA'
         ? '2. Agendamento solicitado'
-        : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '2. Reclassificação executada' : '2. Ações Concluídas'));
+        : (tipo === 'NAV_REAGENDAR_APA'
+            ? '2. Reagendamento solicitado'
+            : (tipo === 'NAV_PACIENTE_PRONTO_LEC' ? '2. Reclassificação executada' : '2. Ações Concluídas')));
 
   const detLow = detalhes.toLowerCase();
   const isOrigemEpoNaoRealizada = tabNome.includes('1.2') || /EPO não realizada/i.test(tabNome);

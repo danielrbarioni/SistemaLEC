@@ -472,7 +472,7 @@
                 <span>1. Reagendamento futuro</span>
               </div>
               <div class="text-[10px] mt-0.5" :class="substatusAcaoAtiva === 'FUTURO' ? 'text-yellow-50' : 'text-yellow-900/80'">
-                Não gera alerta · Ordem pela data da {{ abaAtiva === 'T1_2' ? 'EPO' : 'APA' }} (mais antiga → mais recente)
+                Não gera alerta · Ordem pela data da EPO (mais antiga → mais recente)
               </div>
             </div>
             <span
@@ -561,7 +561,7 @@
           </button>
         </div>
 
-        <!-- Subdivisão padrão em 2 estágios (Agendar consulta APA na T2) -->
+        <!-- Subdivisão padrão em 2 estágios (Agendar consulta APA na T2 e Reagendar consulta APA na T3.2 / T4) -->
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <!-- Sub-aba 1: Pendente (vermelho — Agendamento imediato na T2 / Reclassificação imediata na T4) -->
           <button
@@ -1420,14 +1420,14 @@
                     </button>
                   </div>
 
-                  <!-- Especialidade cirúrgica indicada (visível em 2. Reagendamento imediato e preservada em 3. Solicitado) -->
+                  <!-- Especialidade cirúrgica indicada (visível em 1. Futuro, 2. Imediato e preservada em 3. Solicitado) -->
                   <div
                     v-if="row.classificacao_info.especialidade_indicada"
-                    class="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[10.5px] font-extrabold leading-tight flex items-center gap-1"
+                    class="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[10.5px] font-extrabold leading-snug flex items-start gap-1"
                     title="Especialidade cirúrgica indicada para orientar a escolha da grade EPO/APA"
                   >
-                    <span>🏷️</span>
-                    <span class="truncate">Esp. indicada: {{ row.classificacao_info.especialidade_indicada }}</span>
+                    <span class="shrink-0">🏷️</span>
+                    <span class="whitespace-normal break-words">Esp. indicada: {{ row.classificacao_info.especialidade_indicada }}</span>
                   </div>
 
                   <!-- Ação em 1. Reagendamento futuro: enviar para 2. Reagendamento imediato -->
@@ -1530,11 +1530,11 @@
                   <!-- Especialidade cirúrgica indicada (ex.: Agendar consulta APA) -->
                   <div
                     v-if="row.classificacao_info.especialidade_indicada"
-                    class="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[10.5px] font-extrabold leading-tight flex items-center gap-1"
+                    class="px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[10.5px] font-extrabold leading-snug flex items-start gap-1"
                     title="Especialidade cirúrgica indicada para orientar a escolha da grade EPO/APA"
                   >
-                    <span>🏷️</span>
-                    <span class="truncate">Esp. indicada: {{ row.classificacao_info.especialidade_indicada }}</span>
+                    <span class="shrink-0">🏷️</span>
+                    <span class="whitespace-normal break-words">Esp. indicada: {{ row.classificacao_info.especialidade_indicada }}</span>
                   </div>
 
                   <!-- Selo de confirmação para Paciente "liberado para cirurgia" no Sistema LEC -->
@@ -2576,8 +2576,8 @@ const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
       alertasPendentes++;
     }
 
-    if (tabelaId === 'T1_2' || tabelaId === 'T3_2') {
-      if (sub === 'REAGENDAR_EPO' || sub === 'REAGENDAR_APA') {
+    if (tabelaId === 'T1_2') {
+      if (sub === 'REAGENDAR_EPO') {
         const stReag = obterSubstatusReagendamentoRow(r);
         if (stReag === 'FUTURO') amarelo++;
         else if (stReag === 'SOLICITADO') verde++;
@@ -2592,11 +2592,9 @@ const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
       } else {
         verde++;
       }
-    } else if (tabelaId === 'T4') {
+    } else if (tabelaId === 'T3_2' || tabelaId === 'T4') {
       if (sub === 'REAGENDAR_APA') {
-        const stReag = obterSubstatusReagendamentoRow(r);
-        if (stReag === 'FUTURO') amarelo++;
-        else if (stReag === 'SOLICITADO') verde++;
+        if (r.classificacao_info?.acao_realizada) verde++;
         else vermelho++;
       } else {
         verde++;
@@ -2617,12 +2615,12 @@ const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
     },
     T3_2: {
       verde: `Verde claro (${verde}): Reagendamento solicitado + Sem seguimento cirúrgico`,
-      amarelo: `Amarelo claro (${amarelo}): Lista Principal + Reagendamento futuro`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal`,
       vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
     },
     T4: {
       verde: `Verde claro (${verde}): Reagendamento solicitado + Paciente "liberado para cirurgia" no Sistema LEC + Procedimento já realizado + Sem seguimento cirúrgico`,
-      amarelo: `Amarelo claro (${amarelo}): Lista Principal + Reagendamento futuro`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal`,
       vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
     },
   };
@@ -2790,7 +2788,7 @@ const subtabelasAbaAtual = computed(() => {
       };
     }
 
-    if (cod === 'REAGENDAR_EPO' || cod === 'REAGENDAR_APA') {
+    if (cod === 'REAGENDAR_EPO') {
       for (const r of rowsSub) {
         const st = obterSubstatusReagendamentoRow(r);
         if (st === 'FUTURO') amarelo++;
@@ -2813,7 +2811,8 @@ const subtabelasAbaAtual = computed(() => {
       };
     }
 
-    if (cod === 'AGENDAR_APA') {
+    if (cod === 'AGENDAR_APA' || cod === 'REAGENDAR_APA') {
+      const isReagApa = cod === 'REAGENDAR_APA';
       for (const r of rowsSub) {
         if (r.classificacao_info?.acao_realizada) verde++;
         else {
@@ -2828,9 +2827,9 @@ const subtabelasAbaAtual = computed(() => {
         verde,
         amarelo: 0,
         vermelho,
-        tooltipVerde: `Verde claro (${verde}): 2. Agendamento solicitado`,
+        tooltipVerde: `Verde claro (${verde}): ${isReagApa ? '2. Reagendamento solicitado' : '2. Agendamento solicitado'}`,
         tooltipAmarelo: '',
-        tooltipVermelho: `Vermelho (${vermelho}): 1. Agendamento imediato (alerta ativo)`,
+        tooltipVermelho: `Vermelho (${vermelho}): ${isReagApa ? '1. Reagendamento imediato' : '1. Agendamento imediato'} (alerta ativo)`,
       };
     }
 
@@ -2902,14 +2901,14 @@ const opcoesClassificacaoAbaAtual = computed(() => {
   }
   if (abaAtiva.value === 'T3_2') {
     return [
-      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA (futuro ou imediato com alerta)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
+      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA e gera alerta vermelho até ser marcada como solicitada', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
       { codigo: 'REALIZADA_SEM_REGISTRO_AGHU', icone: '✅', label: 'Realizada (sem registro no AGHU)', hint: 'Envia para a Lista Principal de APA realizada com status equivalente a Realizada', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
     ];
   }
   if (abaAtiva.value === 'T4') {
     return [
-      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA (futuro ou imediato com alerta)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
+      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA e gera alerta vermelho até ser marcada como solicitada', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'PACIENTE_PRONTO_LEC', icone: '🏥', label: 'Paciente "liberado para cirurgia" no Sistema LEC', hint: 'Classifica o paciente como "liberado para cirurgia" no Sistema LEC mediante confirmação (sem pendência)', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', label: 'Procedimento já realizado', hint: 'Segrega manualmente o paciente para a classificação Procedimento já realizado', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
@@ -2923,7 +2922,7 @@ const isAcaoAgendamentoConsulta = (clsInfo: any) => {
 };
 
 const isClassificacaoReagendamentoTriplo = (clsInfo: any) => {
-  return ['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(clsInfo?.classificacao);
+  return clsInfo?.classificacao === 'REAGENDAR_EPO';
 };
 
 const obterSubstatusReagendamentoRow = (row: any): 'FUTURO' | 'IMEDIATO' | 'SOLICITADO' => {
@@ -2945,6 +2944,20 @@ const obterRotulosSubdivisaoDupla = (subId: string) => {
       descConcluida: 'Não gera alerta · Ordem pela data do check (mais antiga → mais recente) · Pode desfazer',
       textoBotaoCheck: 'Agendamento imediato — Marcar como solicitado',
       textoBotaoConcluido: 'Agendamento solicitado',
+      prefixoData: 'Solicitado',
+      termoCumprimento: 'solicitado',
+    };
+  }
+  if (subId === 'REAGENDAR_APA') {
+    return {
+      pendente: '1. Reagendamento imediato',
+      pendenteCurto: 'Reagendamento imediato',
+      concluida: '2. Reagendamento solicitado',
+      concluidaCurto: 'Reagendamento solicitado',
+      descPendente: 'Gera alerta vermelho · Ordem pela data da solicitação imediata (mais antiga → mais recente)',
+      descConcluida: 'Não gera alerta · Ordem pela data do check (mais antiga → mais recente) · Pode desfazer',
+      textoBotaoCheck: 'Reagendamento imediato — Marcar como solicitado',
+      textoBotaoConcluido: 'Reagendamento solicitado',
       prefixoData: 'Solicitado',
       termoCumprimento: 'solicitado',
     };
@@ -2979,7 +2992,7 @@ const obterPrefixoDataAcaoSubtabela = (clsInfo: any) => {
 
 const selecionarSubtabela = (subId: string) => {
   subtabelaAtiva.value = subId;
-  if (['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(subId)) {
+  if (subId === 'REAGENDAR_EPO') {
     const infoSub = subtabelasAbaAtual.value.find(s => s.id === subId);
     substatusAcaoAtiva.value = (infoSub?.alertasPendentes || 0) > 0 ? 'PENDENTES' : 'FUTURO';
   } else {
@@ -2998,7 +3011,7 @@ const subtabelaPossuiSubdivisao = computed(() => {
 });
 
 const subtabelaPossuiReagendamentoTriplo = computed(() => {
-  return ['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(subtabelaAtiva.value);
+  return subtabelaAtiva.value === 'REAGENDAR_EPO';
 });
 
 const subtabelaAtualInfo = computed(() => {
@@ -3185,9 +3198,9 @@ const modalConfirmacao = ref<{
 });
 
 const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
-  // Para Reagendar consulta EPO (T1.2) e Reagendar consulta APA (T3.2 / T4), abre o modal de escolha:
+  // Para Reagendar consulta EPO (T1.2), abre o modal de escolha:
   // especialidade cirúrgica opcional + 1. Reagendamento futuro (em cima) | 2. Reagendamento imediato (abaixo)
-  if (opt.codigo === 'REAGENDAR_EPO' || opt.codigo === 'REAGENDAR_APA') {
+  if (opt.codigo === 'REAGENDAR_EPO') {
     modalReagendamento.value = {
       aberto: true,
       modo: 'LISTA_PRINCIPAL',
@@ -3201,7 +3214,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
   }
 
   const isPromocao = opt.codigo === 'REALIZADA_SEM_REGISTRO_AGHU';
-  const isAgendarApa = opt.codigo === 'AGENDAR_APA';
+  const isAgendarOuReagendarApa = opt.codigo === 'AGENDAR_APA' || opt.codigo === 'REAGENDAR_APA';
   const isProntoLec = opt.codigo === 'PACIENTE_PRONTO_LEC';
   const isComAlerta = ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA'].includes(opt.codigo);
   const isAgend = ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA'].includes(opt.codigo);
@@ -3230,7 +3243,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
     variantBtn: isProntoLec ? 'success' : 'primary',
     row,
     codigoClassificacao: opt.codigo,
-    permitirEspecialidadeIndicada: isAgendarApa,
+    permitirEspecialidadeIndicada: isAgendarOuReagendarApa,
     especialidadeIndicada: '',
     requerConfirmacaoCheck: isProntoLec,
     confirmacaoCheckMarcada: false,
@@ -3659,7 +3672,7 @@ const resultadosBuscaGlobal = computed(() => {
           };
           mapPac.set(row.prontuario, entry);
         }
-        const isTriploRow = ['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(row.subtabela || '');
+        const isTriploRow = (row.subtabela || '') === 'REAGENDAR_EPO';
         const subReagRow = isTriploRow ? obterSubstatusReagendamentoRow(row) : null;
         entry.ocorrencias.push({
           abaId: f.abaId,
@@ -3712,7 +3725,7 @@ const aplicarFiltrosDaTela = (
     if (subRow !== filtroSubtabela.subtabela) return false;
     // 0.1. Subdivisão dentro das subtabelas que possuem ação
     if (filtroSubtabela.substatusAcao) {
-      if (['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(filtroSubtabela.subtabela)) {
+      if (filtroSubtabela.subtabela === 'REAGENDAR_EPO') {
         const stReag = obterSubstatusReagendamentoRow(row);
         if (filtroSubtabela.substatusAcao === 'FUTURO' && stReag !== 'FUTURO') return false;
         if (filtroSubtabela.substatusAcao === 'PENDENTES' && stReag !== 'IMEDIATO') return false;
@@ -4628,20 +4641,14 @@ const exportarTabelaExcel = () => {
           filtroSub: { subtabela: 'PRINCIPAL' }
         },
         {
-          nomeAba: 'Reag. APA - 1. Futuro',
-          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 1. Reagendamento futuro',
-          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'FUTURO' },
-          incluirEspIndicada: true,
-        },
-        {
-          nomeAba: 'Reag. APA - 2. Imediato',
-          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 2. Reagendamento imediato',
+          nomeAba: 'Reag. APA - 1. Imediato',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 1. Reagendamento imediato',
           filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'PENDENTES' },
           incluirEspIndicada: true,
         },
         {
-          nomeAba: 'Reag. APA - 3. Solicitado',
-          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 3. Reagendamento solicitado',
+          nomeAba: 'Reag. APA - 2. Solicitado',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 2. Reagendamento solicitado',
           filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'SOLICITADAS' },
           incluirEspIndicada: true,
         },
@@ -4658,20 +4665,14 @@ const exportarTabelaExcel = () => {
           filtroSub: { subtabela: 'PRINCIPAL' }
         },
         {
-          nomeAba: 'Reag. APA - 1. Futuro',
-          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 1. Reagendamento futuro',
-          filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'FUTURO' },
-          incluirEspIndicada: true,
-        },
-        {
-          nomeAba: 'Reag. APA - 2. Imediato',
-          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 2. Reagendamento imediato',
+          nomeAba: 'Reag. APA - 1. Imediato',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 1. Reagendamento imediato',
           filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'PENDENTES' },
           incluirEspIndicada: true,
         },
         {
-          nomeAba: 'Reag. APA - 3. Solicitado',
-          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 3. Reagendamento solicitado',
+          nomeAba: 'Reag. APA - 2. Solicitado',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta APA — 2. Reagendamento solicitado',
           filtroSub: { subtabela: 'REAGENDAR_APA', substatusAcao: 'SOLICITADAS' },
           incluirEspIndicada: true,
         },
