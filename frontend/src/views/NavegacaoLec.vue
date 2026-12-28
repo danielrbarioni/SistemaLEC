@@ -870,7 +870,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-gray-100">
         <div class="text-xs text-gray-600">
           Exibindo <strong class="text-gray-900">{{ linhasFiltradas.length }}</strong> registro(s)
-          <span class="text-gray-400">· Ordenação: {{ abaAtualInfo?.ordenacaoTexto }}</span>
+          <span class="text-gray-400">· Ordenação: {{ ordenacaoAtualTexto }}</span>
         </div>
         <button
           type="button"
@@ -2941,8 +2941,8 @@ const obterRotulosSubdivisaoDupla = (subId: string) => {
       pendenteCurto: 'Agendamento imediato',
       concluida: '2. Agendamento solicitado',
       concluidaCurto: 'Agendamento solicitado',
-      descPendente: 'Gera alerta vermelho · Pode receber o check (marcar como solicitado) ou ser cancelado',
-      descConcluida: 'Não gera mais alerta · Aguarda nova consulta/evento no AGHU para mudar de estágio · Pode ser desfeito',
+      descPendente: 'Gera alerta vermelho · Ordem pela data da solicitação imediata (mais antiga → mais recente)',
+      descConcluida: 'Não gera alerta · Ordem pela data do check (mais antiga → mais recente) · Pode desfazer',
       textoBotaoCheck: 'Agendamento imediato — Marcar como solicitado',
       textoBotaoConcluido: 'Agendamento solicitado',
       prefixoData: 'Solicitado',
@@ -3829,7 +3829,7 @@ const aplicarFiltrosDaTela = (
 };
 
 const ordenarLinhasSubtabela = (rows: any[], subtabela: string, substatusAcao?: SubstatusAcaoTipo) => {
-  if (!['REAGENDAR_EPO', 'REAGENDAR_APA'].includes(subtabela) || !substatusAcao) {
+  if (!['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA'].includes(subtabela) || !substatusAcao) {
     return rows;
   }
   const copia = [...rows];
@@ -3838,20 +3838,36 @@ const ordenarLinhasSubtabela = (rows: any[], subtabela: string, substatusAcao?: 
     return copia.sort((a, b) => String(a.data_consulta || '9999').localeCompare(String(b.data_consulta || '9999')));
   }
   if (substatusAcao === 'PENDENTES') {
-    // 2. Reagendamento imediato: ordenada pela data em que foi solicitado o reagendamento imediato (da mais antiga para a mais recente)
+    // Ações pendentes (Reagendamento imediato / Agendamento imediato): ordenada pela data da solicitação imediata (da mais antiga para a mais recente)
     return copia.sort((a, b) => {
       const da = String(a.classificacao_info?.data_reagendamento_pendente || a.classificacao_info?.data_classificacao || '9999');
       const db = String(b.classificacao_info?.data_reagendamento_pendente || b.classificacao_info?.data_classificacao || '9999');
       return da.localeCompare(db);
     });
   }
-  // 3. Reagendamento solicitado: ordenada pela data em que foi dado check no reagendamento imediato (da mais antiga para a mais recente)
+  // Ações solicitadas (Reagendamento solicitado / Agendamento solicitado): ordenada pela data do check (da mais antiga para a mais recente)
   return copia.sort((a, b) => {
     const da = String(a.classificacao_info?.data_acao || '9999');
     const db = String(b.classificacao_info?.data_acao || '9999');
     return da.localeCompare(db);
   });
 };
+
+const ordenacaoAtualTexto = computed(() => {
+  if (
+    abaPossuiClassificacoes.value &&
+    subtabelaPossuiSubdivisao.value &&
+    ['REAGENDAR_EPO', 'AGENDAR_APA', 'REAGENDAR_APA'].includes(subtabelaAtiva.value)
+  ) {
+    if (substatusAcaoAtiva.value === 'PENDENTES') {
+      return 'Data da solicitação imediata (mais antiga ➔ mais recente)';
+    }
+    if (substatusAcaoAtiva.value === 'SOLICITADAS') {
+      return 'Data do check / marcação como solicitado (mais antiga ➔ mais recente)';
+    }
+  }
+  return abaAtualInfo.value?.ordenacaoTexto || '';
+});
 
 const linhasFiltradas = computed(() => {
   const filtradas = listaBaseAbaAtiva.value.filter(row =>
