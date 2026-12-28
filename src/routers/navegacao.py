@@ -2,8 +2,8 @@ import json
 import re
 import time
 import uuid
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from datetime import datetime, date
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
@@ -722,6 +722,239 @@ def _resolver_substatus_reagendamento(cls_obj: NavegacaoClassificacao) -> Option
     if sub in ("FUTURO", "IMEDIATO", "SOLICITADO"):
         return sub
     return "SOLICITADO" if bool(cls_obj.acao_realizada) else "IMEDIATO"
+
+
+def _classificacao_isenta_janela(cls_obj: Optional[NavegacaoClassificacao]) -> bool:
+    """
+    Retorna True quando a classificação representa uma ação pendente (vermelho) ou
+    um reagendamento futuro (amarelo), devendo permanecer visível nos painéis da
+    Jornada Pré-operatória mesmo quando a consulta EPO/APA de referência for
+    anterior à janela_meses selecionada.
+
+    Listas Principais, promoções isoladas para Lista Principal e classificações em verde
+    (Sem seguimento cirúrgico, Procedimento já realizado, Paciente "liberado para cirurgia"
+    no Sistema LEC, Reagendamento solicitado e Agendamento solicitado) continuam
+    obedecendo estritamente à Janela AGHU.
+    """
+    if not cls_obj:
+        return False
+    if cls_obj.classificacao == "PACIENTE_PRONTO_LEC":
+        return False
+    # Ações pendentes (vermelho): check ainda não dado
+    if bool(cls_obj.requer_acao) and not bool(cls_obj.acao_realizada):
+        return True
+    # Ações futuras (amarelo): 1. Reagendamento futuro em REAGENDAR_EPO / REAGENDAR_APA
+    if cls_obj.classificacao in CLASSIFICACOES_REAGENDAMENTO_TRIPLO:
+        if _resolver_substatus_reagendamento(cls_obj) == "FUTURO":
+            return True
+    return False
+
+
+def _montar_listas_paineis_com_resgate(
+    rows_janela: List[Dict[str, Any]],
+    rows_resgate: List[Dict[str, Any]],
+    classif_por_pac_tab: Dict[Any, NavegacaoClassificacao],
+    set_epo: set,
+    set_apa: set,
+    hoje_date: date,
+) -> Dict[str, Any]:
+    """
+    Agrupa consultas EPO/APA por paciente, aplica progressão de estágio (EPO -> APA),
+    cruza com classificações persistidas e aplica a regra de visibilidade temporal:
+    - Pacientes dentro da janela (rows_janela): todos exibidos normalmente (`fora_janela_aghu=False`).
+    - Pacientes resgatados fora da janela (rows_resgate): exibidos apenas quando a classificação
+      efetiva compatível com o evento mais recente no AGHU satisfizer `_classificacao_isenta_janela`
+      (`fora_janela_aghu=True`). Caso um evento mais recente no AGHU tenha superado a classificação
+      antiga, ela entra em `classificacoes_superadas` e o paciente não é exibido na janela atual.
+    """
+    tabela_1_1: List[Dict[str, Any]] = []
+    tabela_1_2: List[Dict[str, Any]] = []
+    tabela_2: List[Dict[str, Any]] = []
+    tabela_3_1: List[Dict[str, Any]] = []
+    tabela_3_2: List[Dict[str, Any]] = []
+    tabela_4: List[Dict[str, Any]] = []
+
+    pacs_na_janela = {int(r["pac_codigo"]) for r in rows_janela}
+    epo_por_pac: Dict[int, List[Dict[str, Any]]] = {}
+    apa_por_pac: Dict[int, List[Dict[str, Any]]] = {}
+
+    def _indexar_row(row: Dict[str, Any]) -> None:
+        pac_info = aplicar_nome_social_dict({
+            "nome": row["nome"],
+            "nome_social": row["nome_social"],
+        })
+        st = _mapear_status_consulta(row["ret_seq"], row["retorno_descricao"], row["dt_consulta"], hoje_date)
+        dt_iso = row["dt_consulta"].strftime("%Y-%m-%d %H:%M") if row["dt_consulta"] else ""
+        dt_nasc_iso = row["dt_nascimento"].strftime("%Y-%m-%d") if row["dt_nascimento"] else ""
+        pcod_row = int(row["pac_codigo"])
+
+        item_base = {
+            "prontuario": str(row["prontuario"]),
+            "pac_codigo": pcod_row,
+            "nome_paciente": pac_info.get("nome") or row["nome"] or "",
+            "possui_nome_social": bool(pac_info.get("possui_nome_social")),
+            "dt_nascimento": dt_nasc_iso,
+            "grade_sigla": row["grade_sigla"],
+            "grade_nome": row["grade_nome"],
+            "grd_seq": row["grd_seq"],
+            "numero_consulta": int(row["numero_consulta"]) if row["numero_consulta"] is not None else None,
+            "data_consulta": dt_iso,
+            "dt_obj": row["dt_consulta"],
+            "status": st["status"],
+            "status_detalhe": st["status_detalhe"],
+            "status_original_aghu": st["status"],
+            "status_detalhe_original_aghu": st["status_detalhe"],
+            "ret_seq": row["ret_seq"],
+            "subtabela": "PRINCIPAL",
+            "classificacao_info": None,
+            "promovido_sem_registro": False,
+            "promocao_info": None,
+            "fora_janela_aghu": pcod_row not in pacs_na_janela,
+        }
+
+        sig = row["grade_sigla"]
+        if sig in set_epo:
+            epo_por_pac.setdefault(pcod_row, []).append(item_base)
+        if sig in set_apa:
+            apa_por_pac.setdefault(pcod_row, []).append(item_base)
+
+    for r in rows_janela:
+        _indexar_row(r)
+    for r in rows_resgate:
+        if int(r["pac_codigo"]) not in pacs_na_janela:
+            _indexar_row(r)
+
+    todos_pacs = set(epo_por_pac.keys()) | set(apa_por_pac.keys())
+    classificacoes_ativas_ids: set = set()
+
+    for pcod in todos_pacs:
+        fora_janela = pcod not in pacs_na_janela
+        epos = epo_por_pac.get(pcod, [])
+        apas = apa_por_pac.get(pcod, [])
+
+        # Ordena pela data mais recente dentro de cada grupo (EPO e APA)
+        epos.sort(key=lambda x: x["data_consulta"] or "", reverse=True)
+        apas.sort(key=lambda x: x["data_consulta"] or "", reverse=True)
+
+        epo_atual = epos[0] if epos else None
+        apa_atual = apas[0] if apas else None
+
+        dt_epo = epo_atual["dt_obj"] if epo_atual else None
+        dt_apa = apa_atual["dt_obj"] if apa_atual else None
+
+        # Progressão de estágio (Opção A):
+        # Se existe APA e (não existe EPO ou a APA é posterior/igual ao dia da EPO), o paciente está no estágio de APA (3.1, 3.2 ou 4).
+        # Se existe EPO e (não existe APA ou a EPO é posterior ao dia da APA), o paciente está no estágio de EPO (1.1, 1.2 ou 2).
+        em_estagio_apa = False
+        if apa_atual and not epo_atual:
+            em_estagio_apa = True
+        elif apa_atual and epo_atual and dt_apa and dt_epo:
+            if dt_apa.date() >= dt_epo.date():
+                em_estagio_apa = True
+
+        if em_estagio_apa and apa_atual:
+            item_apa = {k: v for k, v in apa_atual.items() if k != "dt_obj"}
+            if item_apa["status"] == "Agendado":
+                if not fora_janela:
+                    tabela_3_1.append(item_apa)
+            elif item_apa["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
+                cls_32 = classif_por_pac_tab.get((pcod, "T3_2"))
+                if _classificacao_compativel_com_evento(cls_32, item_apa):
+                    classificacoes_ativas_ids.add(cls_32.id)
+                    if cls_32.classificacao == "REALIZADA_SEM_REGISTRO_AGHU":
+                        item_apa["status"] = "Realizado"
+                        item_apa["status_detalhe"] = "Realizado (sem registro no AGHU)"
+                        item_apa["promovido_sem_registro"] = True
+                        item_apa["promocao_info"] = _serializar_classificacao(cls_32)
+                        item_apa["exames_solicitados"] = []
+                        item_apa["consultas_preop"] = []
+                        item_apa["cirurgias_pos_apa"] = []
+                        cls_4 = classif_por_pac_tab.get((pcod, "T4"))
+                        cls_4_ok = _classificacao_compativel_com_evento(cls_4, item_apa)
+                        if cls_4_ok:
+                            classificacoes_ativas_ids.add(cls_4.id)
+                            item_apa["subtabela"] = cls_4.classificacao
+                            item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
+                        if not fora_janela or (cls_4_ok and _classificacao_isenta_janela(cls_4)):
+                            tabela_4.append(item_apa)
+                    else:
+                        item_apa["subtabela"] = cls_32.classificacao
+                        item_apa["classificacao_info"] = _serializar_classificacao(cls_32)
+                        if not fora_janela or _classificacao_isenta_janela(cls_32):
+                            tabela_3_2.append(item_apa)
+                else:
+                    if not fora_janela:
+                        tabela_3_2.append(item_apa)
+            elif item_apa["status"] == "Realizado":
+                item_apa["exames_solicitados"] = []
+                item_apa["consultas_preop"] = []
+                item_apa["cirurgias_pos_apa"] = []
+                cls_4 = classif_por_pac_tab.get((pcod, "T4"))
+                cls_4_ok = _classificacao_compativel_com_evento(cls_4, item_apa)
+                if cls_4_ok:
+                    classificacoes_ativas_ids.add(cls_4.id)
+                    item_apa["subtabela"] = cls_4.classificacao
+                    item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
+                if not fora_janela or (cls_4_ok and _classificacao_isenta_janela(cls_4)):
+                    tabela_4.append(item_apa)
+        elif epo_atual:
+            item_epo = {k: v for k, v in epo_atual.items() if k != "dt_obj"}
+            if item_epo["status"] == "Agendado":
+                if not fora_janela:
+                    tabela_1_1.append(item_epo)
+            elif item_epo["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
+                cls_12 = classif_por_pac_tab.get((pcod, "T1_2"))
+                if _classificacao_compativel_com_evento(cls_12, item_epo):
+                    classificacoes_ativas_ids.add(cls_12.id)
+                    if cls_12.classificacao == "REALIZADA_SEM_REGISTRO_AGHU":
+                        item_epo["status"] = "Realizado"
+                        item_epo["status_detalhe"] = "Realizado (sem registro no AGHU)"
+                        item_epo["promovido_sem_registro"] = True
+                        item_epo["promocao_info"] = _serializar_classificacao(cls_12)
+                        item_epo["exames_solicitados"] = []
+                        item_epo["consultas_preop"] = []
+                        cls_2 = classif_por_pac_tab.get((pcod, "T2"))
+                        cls_2_ok = _classificacao_compativel_com_evento(cls_2, item_epo)
+                        if cls_2_ok:
+                            classificacoes_ativas_ids.add(cls_2.id)
+                            item_epo["subtabela"] = cls_2.classificacao
+                            item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
+                        if not fora_janela or (cls_2_ok and _classificacao_isenta_janela(cls_2)):
+                            tabela_2.append(item_epo)
+                    else:
+                        item_epo["subtabela"] = cls_12.classificacao
+                        item_epo["classificacao_info"] = _serializar_classificacao(cls_12)
+                        if not fora_janela or _classificacao_isenta_janela(cls_12):
+                            tabela_1_2.append(item_epo)
+                else:
+                    if not fora_janela:
+                        tabela_1_2.append(item_epo)
+            elif item_epo["status"] == "Realizado":
+                item_epo["exames_solicitados"] = []
+                item_epo["consultas_preop"] = []
+                cls_2 = classif_por_pac_tab.get((pcod, "T2"))
+                cls_2_ok = _classificacao_compativel_com_evento(cls_2, item_epo)
+                if cls_2_ok:
+                    classificacoes_ativas_ids.add(cls_2.id)
+                    item_epo["subtabela"] = cls_2.classificacao
+                    item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
+                if not fora_janela or (cls_2_ok and _classificacao_isenta_janela(cls_2)):
+                    tabela_2.append(item_epo)
+
+    classificacoes_superadas = [
+        c_obj for (pc, _), c_obj in classif_por_pac_tab.items()
+        if pc in todos_pacs and c_obj.id not in classificacoes_ativas_ids
+    ]
+
+    return {
+        "tabela_1_1": tabela_1_1,
+        "tabela_1_2": tabela_1_2,
+        "tabela_2": tabela_2,
+        "tabela_3_1": tabela_3_1,
+        "tabela_3_2": tabela_3_2,
+        "tabela_4": tabela_4,
+        "classificacoes_superadas": classificacoes_superadas,
+    }
 
 
 def _descrever_local_navegacao(
@@ -2246,162 +2479,67 @@ async def obter_paineis_navegacao(
             ORDER BY p.prontuario, e.sigla, c.dt_consulta DESC
         """)
         res_principais = await aghu_db.execute(sql_principais, {"siglas": siglas_principais, "meses": meses})
-        rows_principais = res_principais.mappings().all()
+        rows_principais = [dict(r) for r in res_principais.mappings().all()]
+
+        # Resgate complementar cirúrgico (sem corte de data) apenas para pacientes que possuem
+        # ação pendente (vermelho) ou reagendamento futuro (amarelo) salva e ficaram fora da janela_meses.
+        pacs_na_janela = {int(r["pac_codigo"]) for r in rows_principais}
+        pacs_resgate = sorted({
+            int(c_obj.pac_codigo)
+            for c_obj in classif_por_pac_tab.values()
+            if _classificacao_isenta_janela(c_obj) and int(c_obj.pac_codigo) not in pacs_na_janela
+        })
+        rows_resgate: List[Dict[str, Any]] = []
+        if pacs_resgate:
+            sql_resgate = text("""
+                SELECT DISTINCT ON (p.prontuario, e.sigla)
+                    p.prontuario AS prontuario,
+                    p.codigo AS pac_codigo,
+                    p.nome AS nome,
+                    p.nome_social AS nome_social,
+                    p.dt_nascimento AS dt_nascimento,
+                    e.sigla AS grade_sigla,
+                    e.nome_especialidade AS grade_nome,
+                    c.grd_seq AS grd_seq,
+                    c.numero AS numero_consulta,
+                    c.dt_consulta AS dt_consulta,
+                    c.ret_seq AS ret_seq,
+                    COALESCE(r.descricao, '') AS retorno_descricao
+                FROM agh.aac_consultas c
+                JOIN agh.aac_grade_agendamen_consultas g ON c.grd_seq = g.seq
+                JOIN agh.agh_especialidades e ON g.esp_seq = e.seq
+                JOIN agh.aip_pacientes p ON c.pac_codigo = p.codigo
+                LEFT JOIN agh.aac_retornos r ON c.ret_seq = r.seq
+                WHERE c.ind_sit_consulta = 'M'
+                  AND c.pac_codigo = ANY(:pacs_resgate)
+                  AND p.prontuario IS NOT NULL
+                  AND e.sigla = ANY(:siglas)
+                ORDER BY p.prontuario, e.sigla, c.dt_consulta DESC
+            """)
+            res_resgate = await aghu_db.execute(
+                sql_resgate,
+                {"pacs_resgate": pacs_resgate, "siglas": siglas_principais},
+            )
+            rows_resgate = [dict(r) for r in res_resgate.mappings().all()]
 
         hoje_date = datetime.now().date()
-
-        # Agrupa as consultas mais recentes por paciente para aplicar a progressão de estágio (Opção A):
-        # - Se o paciente já possui APA com data >= data da consulta EPO, ele já avançou para a etapa de APA (Tabelas 3.1 / 3.2) e sai das Tabelas 1 / 2.1 / 2.2.
-        # - Se o paciente iniciou novo ciclo com consulta EPO em data > data de uma APA antiga, vale o ciclo atual da EPO (Tabelas 1 / 2.1 / 2.2).
-        # - Se o paciente possui múltiplas passagens em diferentes grades dentro do mesmo grupo (ex.: faltou em EPO presencial e depois realizou em POT teleenfermagem), prevalece a passagem mais recente do grupo.
-        epo_por_pac: Dict[int, List[Dict[str, Any]]] = {}
-        apa_por_pac: Dict[int, List[Dict[str, Any]]] = {}
-
-        for row in rows_principais:
-            pac_info = aplicar_nome_social_dict({
-                "nome": row["nome"],
-                "nome_social": row["nome_social"],
-            })
-            st = _mapear_status_consulta(row["ret_seq"], row["retorno_descricao"], row["dt_consulta"], hoje_date)
-            dt_iso = row["dt_consulta"].strftime("%Y-%m-%d %H:%M") if row["dt_consulta"] else ""
-            dt_nasc_iso = row["dt_nascimento"].strftime("%Y-%m-%d") if row["dt_nascimento"] else ""
-
-            item_base = {
-                "prontuario": str(row["prontuario"]),
-                "pac_codigo": int(row["pac_codigo"]),
-                "nome_paciente": pac_info.get("nome") or row["nome"] or "",
-                "possui_nome_social": bool(pac_info.get("possui_nome_social")),
-                "dt_nascimento": dt_nasc_iso,
-                "grade_sigla": row["grade_sigla"],
-                "grade_nome": row["grade_nome"],
-                "grd_seq": row["grd_seq"],
-                "numero_consulta": int(row["numero_consulta"]) if row["numero_consulta"] is not None else None,
-                "data_consulta": dt_iso,
-                "dt_obj": row["dt_consulta"],
-                "status": st["status"],
-                "status_detalhe": st["status_detalhe"],
-                "status_original_aghu": st["status"],
-                "status_detalhe_original_aghu": st["status_detalhe"],
-                "ret_seq": row["ret_seq"],
-                "subtabela": "PRINCIPAL",
-                "classificacao_info": None,
-                "promovido_sem_registro": False,
-                "promocao_info": None,
-            }
-
-            sig = row["grade_sigla"]
-            pcod = int(row["pac_codigo"])
-            if sig in set_epo:
-                epo_por_pac.setdefault(pcod, []).append(item_base)
-            if sig in set_apa:
-                apa_por_pac.setdefault(pcod, []).append(item_base)
-
-        todos_pacs = set(epo_por_pac.keys()) | set(apa_por_pac.keys())
-        classificacoes_ativas_ids: set = set()
-        for pcod in todos_pacs:
-            epos = epo_por_pac.get(pcod, [])
-            apas = apa_por_pac.get(pcod, [])
-
-            # Ordena pela data mais recente dentro de cada grupo (EPO e APA)
-            epos.sort(key=lambda x: x["data_consulta"] or "", reverse=True)
-            apas.sort(key=lambda x: x["data_consulta"] or "", reverse=True)
-
-            epo_atual = epos[0] if epos else None
-            apa_atual = apas[0] if apas else None
-
-            dt_epo = epo_atual["dt_obj"] if epo_atual else None
-            dt_apa = apa_atual["dt_obj"] if apa_atual else None
-
-            # Progressão de estágio (Opção A):
-            # Se existe APA e (não existe EPO ou a APA é posterior/igual ao dia da EPO), o paciente está no estágio de APA (3.1, 3.2 ou 4).
-            # Se existe EPO e (não existe APA ou a EPO é posterior ao dia da APA), o paciente está no estágio de EPO (1.1, 1.2 ou 2).
-            em_estagio_apa = False
-            if apa_atual and not epo_atual:
-                em_estagio_apa = True
-            elif apa_atual and epo_atual and dt_apa and dt_epo:
-                if dt_apa.date() >= dt_epo.date():
-                    em_estagio_apa = True
-
-            if em_estagio_apa and apa_atual:
-                item_apa = {k: v for k, v in apa_atual.items() if k != "dt_obj"}
-                if item_apa["status"] == "Agendado":
-                    tabela_3_1.append(item_apa)
-                elif item_apa["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
-                    cls_32 = classif_por_pac_tab.get((pcod, "T3_2"))
-                    if _classificacao_compativel_com_evento(cls_32, item_apa):
-                        classificacoes_ativas_ids.add(cls_32.id)
-                        if cls_32.classificacao == "REALIZADA_SEM_REGISTRO_AGHU":
-                            item_apa["status"] = "Realizado"
-                            item_apa["status_detalhe"] = "Realizado (sem registro no AGHU)"
-                            item_apa["promovido_sem_registro"] = True
-                            item_apa["promocao_info"] = _serializar_classificacao(cls_32)
-                            item_apa["exames_solicitados"] = []
-                            item_apa["consultas_preop"] = []
-                            item_apa["cirurgias_pos_apa"] = []
-                            cls_4 = classif_por_pac_tab.get((pcod, "T4"))
-                            if _classificacao_compativel_com_evento(cls_4, item_apa):
-                                classificacoes_ativas_ids.add(cls_4.id)
-                                item_apa["subtabela"] = cls_4.classificacao
-                                item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
-                            tabela_4.append(item_apa)
-                        else:
-                            item_apa["subtabela"] = cls_32.classificacao
-                            item_apa["classificacao_info"] = _serializar_classificacao(cls_32)
-                            tabela_3_2.append(item_apa)
-                    else:
-                        tabela_3_2.append(item_apa)
-                elif item_apa["status"] == "Realizado":
-                    item_apa["exames_solicitados"] = []
-                    item_apa["consultas_preop"] = []
-                    item_apa["cirurgias_pos_apa"] = []
-                    cls_4 = classif_por_pac_tab.get((pcod, "T4"))
-                    if _classificacao_compativel_com_evento(cls_4, item_apa):
-                        classificacoes_ativas_ids.add(cls_4.id)
-                        item_apa["subtabela"] = cls_4.classificacao
-                        item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
-                    tabela_4.append(item_apa)
-            elif epo_atual:
-                item_epo = {k: v for k, v in epo_atual.items() if k != "dt_obj"}
-                if item_epo["status"] == "Agendado":
-                    tabela_1_1.append(item_epo)
-                elif item_epo["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
-                    cls_12 = classif_por_pac_tab.get((pcod, "T1_2"))
-                    if _classificacao_compativel_com_evento(cls_12, item_epo):
-                        classificacoes_ativas_ids.add(cls_12.id)
-                        if cls_12.classificacao == "REALIZADA_SEM_REGISTRO_AGHU":
-                            item_epo["status"] = "Realizado"
-                            item_epo["status_detalhe"] = "Realizado (sem registro no AGHU)"
-                            item_epo["promovido_sem_registro"] = True
-                            item_epo["promocao_info"] = _serializar_classificacao(cls_12)
-                            item_epo["exames_solicitados"] = []
-                            item_epo["consultas_preop"] = []
-                            cls_2 = classif_por_pac_tab.get((pcod, "T2"))
-                            if _classificacao_compativel_com_evento(cls_2, item_epo):
-                                classificacoes_ativas_ids.add(cls_2.id)
-                                item_epo["subtabela"] = cls_2.classificacao
-                                item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
-                            tabela_2.append(item_epo)
-                        else:
-                            item_epo["subtabela"] = cls_12.classificacao
-                            item_epo["classificacao_info"] = _serializar_classificacao(cls_12)
-                            tabela_1_2.append(item_epo)
-                    else:
-                        tabela_1_2.append(item_epo)
-                elif item_epo["status"] == "Realizado":
-                    item_epo["exames_solicitados"] = []
-                    item_epo["consultas_preop"] = []
-                    cls_2 = classif_por_pac_tab.get((pcod, "T2"))
-                    if _classificacao_compativel_com_evento(cls_2, item_epo):
-                        classificacoes_ativas_ids.add(cls_2.id)
-                        item_epo["subtabela"] = cls_2.classificacao
-                        item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
-                    tabela_2.append(item_epo)
+        montado = _montar_listas_paineis_com_resgate(
+            rows_janela=rows_principais,
+            rows_resgate=rows_resgate,
+            classif_por_pac_tab=classif_por_pac_tab,
+            set_epo=set_epo,
+            set_apa=set_apa,
+            hoje_date=hoje_date,
+        )
+        tabela_1_1 = montado["tabela_1_1"]
+        tabela_1_2 = montado["tabela_1_2"]
+        tabela_2 = montado["tabela_2"]
+        tabela_3_1 = montado["tabela_3_1"]
+        tabela_3_2 = montado["tabela_3_2"]
+        tabela_4 = montado["tabela_4"]
+        classificacoes_superadas = montado["classificacoes_superadas"]
 
         # Limpeza automática de classificações/pendências que foram superadas por um novo evento no AGHU
-        classificacoes_superadas = [
-            c_obj for (pc, _), c_obj in classif_por_pac_tab.items()
-            if pc in todos_pacs and c_obj.id not in classificacoes_ativas_ids
-        ]
         if classificacoes_superadas:
             for c_sup in classificacoes_superadas:
                 if c_sup.requer_acao and not c_sup.acao_realizada:
@@ -2421,44 +2559,96 @@ async def obter_paineis_navegacao(
     # Enriquecimento da Tabela 2 (Consulta EPO realizada) e da Tabela 4 (APA realizada)
     # com Exames Pré-Op (grupos_exames) e Consultas Pré-Op (grades_preop).
     # Regra temporal:
-    # - Nas Tabelas 2 e 4: exibe todos os exames e consultas pré-op dentro do intervalo de dados buscados (janela_meses).
+    # - Pacientes na janela: exames e consultas pré-op dentro de `janela_meses`.
+    # - Pacientes resgatados fora da janela: mini-query dedicada a partir da consulta de referência (-90 dias) até hoje.
     if tabela_2 or tabela_4:
-        pac_codigos_2_e_4 = list({item["pac_codigo"] for item in (tabela_2 + tabela_4)})
+        itens_2_e_4 = tabela_2 + tabela_4
+        pac_codigos_2_e_4_janela = list({item["pac_codigo"] for item in itens_2_e_4 if not item.get("fora_janela_aghu")})
+        itens_2_e_4_fora = [item for item in itens_2_e_4 if item.get("fora_janela_aghu")]
+        pac_codigos_2_e_4_fora = list({item["pac_codigo"] for item in itens_2_e_4_fora})
         hoje_date = datetime.now().date()
 
-        # 1) Todas as Consultas Pré-Operatórias na janela temporal agrupadas por (pac_codigo, grade_sigla)
+        dias_corte_fora_2_e_4 = meses * 31
+        if itens_2_e_4_fora:
+            dts_fora = []
+            for it_f in itens_2_e_4_fora:
+                dt_s = str(it_f.get("data_consulta") or "")[:10]
+                if len(dt_s) == 10:
+                    try:
+                        dts_fora.append(datetime.strptime(dt_s, "%Y-%m-%d").date())
+                    except ValueError:
+                        pass
+            if dts_fora:
+                dias_corte_fora_2_e_4 = max(dias_corte_fora_2_e_4, (hoje_date - min(dts_fora)).days + 90)
+
+        # 1) Todas as Consultas Pré-Operatórias agrupadas por (pac_codigo, grade_sigla)
         preop_por_pac: Dict[int, List[Dict[str, Any]]] = {}
         if siglas_preop:
-            sql_preop = text("""
-                SELECT
-                    c.numero AS numero_consulta,
-                    c.pac_codigo AS pac_codigo,
-                    e.sigla AS grade_sigla,
-                    e.nome_especialidade AS grade_nome,
-                    c.grd_seq AS grd_seq,
-                    c.dt_consulta AS dt_consulta,
-                    c.ret_seq AS ret_seq,
-                    COALESCE(r.descricao, '') AS retorno_descricao
-                FROM agh.aac_consultas c
-                JOIN agh.aac_grade_agendamen_consultas g ON c.grd_seq = g.seq
-                JOIN agh.agh_especialidades e ON g.esp_seq = e.seq
-                LEFT JOIN agh.aac_retornos r ON c.ret_seq = r.seq
-                WHERE c.ind_sit_consulta = 'M'
-                  AND c.pac_codigo = ANY(:pac_codigos)
-                  AND e.sigla = ANY(:siglas_preop)
-                  AND c.dt_consulta >= CURRENT_DATE - (:meses * INTERVAL '1 month')
-                ORDER BY c.pac_codigo, e.sigla, c.dt_consulta ASC, c.numero ASC
-            """)
-            res_preop = await aghu_db.execute(
-                sql_preop,
-                {"pac_codigos": pac_codigos_2_e_4, "siglas_preop": siglas_preop, "meses": meses},
-            )
-            preop_por_pac = _agrupar_consultas_preop(
-                [dict(r) for r in res_preop.mappings().all()],
-                hoje_date=hoje_date,
-            )
+            if pac_codigos_2_e_4_janela:
+                sql_preop = text("""
+                    SELECT
+                        c.numero AS numero_consulta,
+                        c.pac_codigo AS pac_codigo,
+                        e.sigla AS grade_sigla,
+                        e.nome_especialidade AS grade_nome,
+                        c.grd_seq AS grd_seq,
+                        c.dt_consulta AS dt_consulta,
+                        c.ret_seq AS ret_seq,
+                        COALESCE(r.descricao, '') AS retorno_descricao
+                    FROM agh.aac_consultas c
+                    JOIN agh.aac_grade_agendamen_consultas g ON c.grd_seq = g.seq
+                    JOIN agh.agh_especialidades e ON g.esp_seq = e.seq
+                    LEFT JOIN agh.aac_retornos r ON c.ret_seq = r.seq
+                    WHERE c.ind_sit_consulta = 'M'
+                      AND c.pac_codigo = ANY(:pac_codigos)
+                      AND e.sigla = ANY(:siglas_preop)
+                      AND c.dt_consulta >= CURRENT_DATE - (:meses * INTERVAL '1 month')
+                    ORDER BY c.pac_codigo, e.sigla, c.dt_consulta ASC, c.numero ASC
+                """)
+                res_preop = await aghu_db.execute(
+                    sql_preop,
+                    {"pac_codigos": pac_codigos_2_e_4_janela, "siglas_preop": siglas_preop, "meses": meses},
+                )
+                preop_por_pac.update(
+                    _agrupar_consultas_preop(
+                        [dict(r) for r in res_preop.mappings().all()],
+                        hoje_date=hoje_date,
+                    )
+                )
 
-        # 2) Todos os Exames Pré-Operatórios não cancelados na janela temporal agrupados por (pac_codigo, exame_sigla)
+            if pac_codigos_2_e_4_fora:
+                sql_preop_fora = text("""
+                    SELECT
+                        c.numero AS numero_consulta,
+                        c.pac_codigo AS pac_codigo,
+                        e.sigla AS grade_sigla,
+                        e.nome_especialidade AS grade_nome,
+                        c.grd_seq AS grd_seq,
+                        c.dt_consulta AS dt_consulta,
+                        c.ret_seq AS ret_seq,
+                        COALESCE(r.descricao, '') AS retorno_descricao
+                    FROM agh.aac_consultas c
+                    JOIN agh.aac_grade_agendamen_consultas g ON c.grd_seq = g.seq
+                    JOIN agh.agh_especialidades e ON g.esp_seq = e.seq
+                    LEFT JOIN agh.aac_retornos r ON c.ret_seq = r.seq
+                    WHERE c.ind_sit_consulta = 'M'
+                      AND c.pac_codigo = ANY(:pac_codigos)
+                      AND e.sigla = ANY(:siglas_preop)
+                      AND c.dt_consulta >= CURRENT_DATE - (:dias * INTERVAL '1 day')
+                    ORDER BY c.pac_codigo, e.sigla, c.dt_consulta ASC, c.numero ASC
+                """)
+                res_preop_fora = await aghu_db.execute(
+                    sql_preop_fora,
+                    {"pac_codigos": pac_codigos_2_e_4_fora, "siglas_preop": siglas_preop, "dias": dias_corte_fora_2_e_4},
+                )
+                preop_por_pac.update(
+                    _agrupar_consultas_preop(
+                        [dict(r) for r in res_preop_fora.mappings().all()],
+                        hoje_date=hoje_date,
+                    )
+                )
+
+        # 2) Todos os Exames Pré-Operatórios não cancelados agrupados por (pac_codigo, exame_sigla)
         sigla_para_grupo: Dict[str, Dict[str, str]] = {}
         padroes_texto_grupos: List[Dict[str, str]] = []
 
@@ -2492,37 +2682,73 @@ async def obter_paineis_navegacao(
         exames_por_pac: Dict[int, List[Dict[str, Any]]] = {}
         todas_siglas_exames = list(sigla_para_grupo.keys())
         if todas_siglas_exames:
-            sql_exames = text("""
-                SELECT
-                    ise.soe_seq AS soe_seq,
-                    ise.seqp AS seqp,
-                    atd.pac_codigo AS pac_codigo,
-                    ise.ufe_ema_exa_sigla AS exame_sigla,
-                    COALESCE(NULLIF(TRIM(exa.descricao_usual), ''), exa.descricao) AS exame_nome,
-                    ise.sit_codigo AS sit_codigo,
-                    COALESCE(sit.descricao, ise.sit_codigo) AS sit_descricao,
-                    COALESCE(ise.dthr_programada, soe.criado_em) AS data_exame
-                FROM agh.ael_item_solicitacao_exames ise
-                JOIN agh.ael_solicitacao_exames soe ON ise.soe_seq = soe.seq
-                JOIN agh.agh_atendimentos atd ON soe.atd_seq = atd.seq
-                JOIN agh.ael_exames exa ON ise.ufe_ema_exa_sigla = exa.sigla
-                LEFT JOIN agh.ael_sit_item_solicitacoes sit ON ise.sit_codigo = sit.codigo
-                WHERE atd.pac_codigo = ANY(:pac_codigos)
-                  AND ise.ufe_ema_exa_sigla = ANY(:siglas_exames)
-                  AND ise.sit_codigo <> 'CA'
-                  AND soe.criado_em >= CURRENT_DATE - (:meses * INTERVAL '1 month')
-                ORDER BY atd.pac_codigo, ise.ufe_ema_exa_sigla, COALESCE(ise.dthr_programada, soe.criado_em) ASC, ise.soe_seq ASC, ise.seqp ASC
-            """)
-            res_exames = await aghu_db.execute(
-                sql_exames,
-                {"pac_codigos": pac_codigos_2_e_4, "siglas_exames": todas_siglas_exames, "meses": meses},
-            )
-            exames_por_pac = _agrupar_exames_preop(
-                [dict(rx) for rx in res_exames.mappings().all()],
-                sigla_para_grupo=sigla_para_grupo,
-            )
+            if pac_codigos_2_e_4_janela:
+                sql_exames = text("""
+                    SELECT
+                        ise.soe_seq AS soe_seq,
+                        ise.seqp AS seqp,
+                        atd.pac_codigo AS pac_codigo,
+                        ise.ufe_ema_exa_sigla AS exame_sigla,
+                        COALESCE(NULLIF(TRIM(exa.descricao_usual), ''), exa.descricao) AS exame_nome,
+                        ise.sit_codigo AS sit_codigo,
+                        COALESCE(sit.descricao, ise.sit_codigo) AS sit_descricao,
+                        COALESCE(ise.dthr_programada, soe.criado_em) AS data_exame
+                    FROM agh.ael_item_solicitacao_exames ise
+                    JOIN agh.ael_solicitacao_exames soe ON ise.soe_seq = soe.seq
+                    JOIN agh.agh_atendimentos atd ON soe.atd_seq = atd.seq
+                    JOIN agh.ael_exames exa ON ise.ufe_ema_exa_sigla = exa.sigla
+                    LEFT JOIN agh.ael_sit_item_solicitacoes sit ON ise.sit_codigo = sit.codigo
+                    WHERE atd.pac_codigo = ANY(:pac_codigos)
+                      AND ise.ufe_ema_exa_sigla = ANY(:siglas_exames)
+                      AND ise.sit_codigo <> 'CA'
+                      AND soe.criado_em >= CURRENT_DATE - (:meses * INTERVAL '1 month')
+                    ORDER BY atd.pac_codigo, ise.ufe_ema_exa_sigla, COALESCE(ise.dthr_programada, soe.criado_em) ASC, ise.soe_seq ASC, ise.seqp ASC
+                """)
+                res_exames = await aghu_db.execute(
+                    sql_exames,
+                    {"pac_codigos": pac_codigos_2_e_4_janela, "siglas_exames": todas_siglas_exames, "meses": meses},
+                )
+                exames_por_pac.update(
+                    _agrupar_exames_preop(
+                        [dict(rx) for rx in res_exames.mappings().all()],
+                        sigla_para_grupo=sigla_para_grupo,
+                    )
+                )
 
-        for item in (tabela_2 + tabela_4):
+            if pac_codigos_2_e_4_fora:
+                sql_exames_fora = text("""
+                    SELECT
+                        ise.soe_seq AS soe_seq,
+                        ise.seqp AS seqp,
+                        atd.pac_codigo AS pac_codigo,
+                        ise.ufe_ema_exa_sigla AS exame_sigla,
+                        COALESCE(NULLIF(TRIM(exa.descricao_usual), ''), exa.descricao) AS exame_nome,
+                        ise.sit_codigo AS sit_codigo,
+                        COALESCE(sit.descricao, ise.sit_codigo) AS sit_descricao,
+                        COALESCE(ise.dthr_programada, soe.criado_em) AS data_exame
+                    FROM agh.ael_item_solicitacao_exames ise
+                    JOIN agh.ael_solicitacao_exames soe ON ise.soe_seq = soe.seq
+                    JOIN agh.agh_atendimentos atd ON soe.atd_seq = atd.seq
+                    JOIN agh.ael_exames exa ON ise.ufe_ema_exa_sigla = exa.sigla
+                    LEFT JOIN agh.ael_sit_item_solicitacoes sit ON ise.sit_codigo = sit.codigo
+                    WHERE atd.pac_codigo = ANY(:pac_codigos)
+                      AND ise.ufe_ema_exa_sigla = ANY(:siglas_exames)
+                      AND ise.sit_codigo <> 'CA'
+                      AND soe.criado_em >= CURRENT_DATE - (:dias * INTERVAL '1 day')
+                    ORDER BY atd.pac_codigo, ise.ufe_ema_exa_sigla, COALESCE(ise.dthr_programada, soe.criado_em) ASC, ise.soe_seq ASC, ise.seqp ASC
+                """)
+                res_exames_fora = await aghu_db.execute(
+                    sql_exames_fora,
+                    {"pac_codigos": pac_codigos_2_e_4_fora, "siglas_exames": todas_siglas_exames, "dias": dias_corte_fora_2_e_4},
+                )
+                exames_por_pac.update(
+                    _agrupar_exames_preop(
+                        [dict(rx) for rx in res_exames_fora.mappings().all()],
+                        sigla_para_grupo=sigla_para_grupo,
+                    )
+                )
+
+        for item in itens_2_e_4:
             pcod = item["pac_codigo"]
             ex_list = list(exames_por_pac.get(pcod, []))
             ex_list.sort(key=lambda x: (x["grupo_nome"], x["nome"]))
@@ -2533,39 +2759,89 @@ async def obter_paineis_navegacao(
 
     # Enriquecimento da Tabela 4 (APA realizada) com Cirurgias registradas no AGHU no dia da APA ou após a APA (data >= dt_apa)
     if tabela_4:
-        pac_codigos_4 = list({item["pac_codigo"] for item in tabela_4})
-        sql_cirurgias = text("""
-            SELECT DISTINCT ON (c.seq)
-                c.seq AS crg_seq,
-                c.pac_codigo AS pac_codigo,
-                c.data AS data_cirurgia,
-                COALESCE(c.dthr_inicio_cirg, c.dthr_prev_inicio) AS dthr_cirurgia,
-                c.situacao AS situacao,
-                pci.seq AS pci_seq,
-                COALESCE(NULLIF(TRIM(pci.descricao), ''), 'Procedimento não informado') AS pci_descricao,
-                COALESCE(esp.sigla, '') AS esp_sigla,
-                COALESCE(esp.nome_especialidade, '') AS esp_nome
-            FROM agh.mbc_cirurgias c
-            LEFT JOIN agh.mbc_proc_esp_por_cirurgias ppc
-                ON ppc.crg_seq = c.seq AND ppc.situacao = 'A'
-            LEFT JOIN agh.mbc_procedimento_cirurgicos pci
-                ON ppc.epr_pci_seq = pci.seq
-            LEFT JOIN agh.agh_especialidades esp
-                ON COALESCE(ppc.epr_esp_seq, c.esp_seq) = esp.seq
-            WHERE c.pac_codigo = ANY(:pac_codigos)
-              AND c.data >= CURRENT_DATE - (:meses * INTERVAL '1 month')
-            ORDER BY
-                c.seq,
-                CASE ppc.ind_resp_proc WHEN 'DESC' THEN 1 WHEN 'NOTA' THEN 2 WHEN 'AGND' THEN 3 ELSE 4 END,
-                CASE ppc.ind_principal WHEN 'S' THEN 1 ELSE 2 END
-        """)
-        res_cirurgias = await aghu_db.execute(
-            sql_cirurgias,
-            {"pac_codigos": pac_codigos_4, "meses": meses},
-        )
+        pac_codigos_4_janela = list({item["pac_codigo"] for item in tabela_4 if not item.get("fora_janela_aghu")})
+        itens_4_fora = [item for item in tabela_4 if item.get("fora_janela_aghu")]
+        pac_codigos_4_fora = list({item["pac_codigo"] for item in itens_4_fora})
         hoje_date_crg = datetime.now().date()
+        cirurgias_raw_rows: List[Dict[str, Any]] = []
+
+        if pac_codigos_4_janela:
+            sql_cirurgias = text("""
+                SELECT DISTINCT ON (c.seq)
+                    c.seq AS crg_seq,
+                    c.pac_codigo AS pac_codigo,
+                    c.data AS data_cirurgia,
+                    COALESCE(c.dthr_inicio_cirg, c.dthr_prev_inicio) AS dthr_cirurgia,
+                    c.situacao AS situacao,
+                    pci.seq AS pci_seq,
+                    COALESCE(NULLIF(TRIM(pci.descricao), ''), 'Procedimento não informado') AS pci_descricao,
+                    COALESCE(esp.sigla, '') AS esp_sigla,
+                    COALESCE(esp.nome_especialidade, '') AS esp_nome
+                FROM agh.mbc_cirurgias c
+                LEFT JOIN agh.mbc_proc_esp_por_cirurgias ppc
+                    ON ppc.crg_seq = c.seq AND ppc.situacao = 'A'
+                LEFT JOIN agh.mbc_procedimento_cirurgicos pci
+                    ON ppc.epr_pci_seq = pci.seq
+                LEFT JOIN agh.agh_especialidades esp
+                    ON COALESCE(ppc.epr_esp_seq, c.esp_seq) = esp.seq
+                WHERE c.pac_codigo = ANY(:pac_codigos)
+                  AND c.data >= CURRENT_DATE - (:meses * INTERVAL '1 month')
+                ORDER BY
+                    c.seq,
+                    CASE ppc.ind_resp_proc WHEN 'DESC' THEN 1 WHEN 'NOTA' THEN 2 WHEN 'AGND' THEN 3 ELSE 4 END,
+                    CASE ppc.ind_principal WHEN 'S' THEN 1 ELSE 2 END
+            """)
+            res_cirurgias = await aghu_db.execute(
+                sql_cirurgias,
+                {"pac_codigos": pac_codigos_4_janela, "meses": meses},
+            )
+            cirurgias_raw_rows.extend([dict(rc) for rc in res_cirurgias.mappings().all()])
+
+        if pac_codigos_4_fora:
+            dias_corte_crg_fora = meses * 31
+            dts_apa_fora = []
+            for it_f in itens_4_fora:
+                dt_s = str(it_f.get("data_consulta") or "")[:10]
+                if len(dt_s) == 10:
+                    try:
+                        dts_apa_fora.append(datetime.strptime(dt_s, "%Y-%m-%d").date())
+                    except ValueError:
+                        pass
+            if dts_apa_fora:
+                dias_corte_crg_fora = max(dias_corte_crg_fora, (hoje_date_crg - min(dts_apa_fora)).days + 7)
+            sql_cirurgias_fora = text("""
+                SELECT DISTINCT ON (c.seq)
+                    c.seq AS crg_seq,
+                    c.pac_codigo AS pac_codigo,
+                    c.data AS data_cirurgia,
+                    COALESCE(c.dthr_inicio_cirg, c.dthr_prev_inicio) AS dthr_cirurgia,
+                    c.situacao AS situacao,
+                    pci.seq AS pci_seq,
+                    COALESCE(NULLIF(TRIM(pci.descricao), ''), 'Procedimento não informado') AS pci_descricao,
+                    COALESCE(esp.sigla, '') AS esp_sigla,
+                    COALESCE(esp.nome_especialidade, '') AS esp_nome
+                FROM agh.mbc_cirurgias c
+                LEFT JOIN agh.mbc_proc_esp_por_cirurgias ppc
+                    ON ppc.crg_seq = c.seq AND ppc.situacao = 'A'
+                LEFT JOIN agh.mbc_procedimento_cirurgicos pci
+                    ON ppc.epr_pci_seq = pci.seq
+                LEFT JOIN agh.agh_especialidades esp
+                    ON COALESCE(ppc.epr_esp_seq, c.esp_seq) = esp.seq
+                WHERE c.pac_codigo = ANY(:pac_codigos)
+                  AND c.data >= CURRENT_DATE - (:dias * INTERVAL '1 day')
+                ORDER BY
+                    c.seq,
+                    CASE ppc.ind_resp_proc WHEN 'DESC' THEN 1 WHEN 'NOTA' THEN 2 WHEN 'AGND' THEN 3 ELSE 4 END,
+                    CASE ppc.ind_principal WHEN 'S' THEN 1 ELSE 2 END
+            """)
+            res_cirurgias_fora = await aghu_db.execute(
+                sql_cirurgias_fora,
+                {"pac_codigos": pac_codigos_4_fora, "dias": dias_corte_crg_fora},
+            )
+            cirurgias_raw_rows.extend([dict(rc) for rc in res_cirurgias_fora.mappings().all()])
+
         cirurgias_por_pac: Dict[int, List[Dict[str, Any]]] = {}
-        for rc in res_cirurgias.mappings().all():
+        for rc in cirurgias_raw_rows:
             dt_base = rc["data_cirurgia"]
             dthr_ref = rc["dthr_cirurgia"]
             if not dt_base:

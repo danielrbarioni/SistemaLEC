@@ -32,6 +32,30 @@
             <option :value="18">Últimos 18 meses</option>
             <option :value="24">Últimos 24 meses</option>
           </select>
+          <span class="relative inline-flex items-center group">
+            <button
+              type="button"
+              tabindex="0"
+              aria-label="Sobre a Janela AGHU"
+              class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-400 cursor-pointer select-none transition shadow-2xs"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </button>
+            <div
+              role="tooltip"
+              class="pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 absolute right-0 top-full mt-2 w-72 p-2.5 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed shadow-lg border border-slate-700 z-50 text-left font-normal"
+            >
+              <div class="font-bold text-amber-300 mb-1">Regra da Janela AGHU</div>
+              <p>
+                O recorte temporal aplica-se às <strong>Listas Principais</strong> e às classificações concluídas (<strong>verde</strong>).
+              </p>
+              <p class="mt-1">
+                Pacientes com <strong>ações pendentes (vermelho)</strong> ou <strong>reagendamento futuro (amarelo)</strong> permanecem sempre visíveis, mesmo com consulta anterior à janela selecionada.
+              </p>
+            </div>
+          </span>
         </div>
 
         <!-- Botão Configurar Consultas e Exames Monitorados -->
@@ -136,6 +160,13 @@
                     <span v-if="oc.subtabela && oc.subtabela !== 'PRINCIPAL'" class="px-1.5 py-0.2 rounded bg-black/10 text-[10px]">
                       Classificação: {{ oc.subtabelaLabel }}
                       <template v-if="oc.substatusLabel"> · {{ oc.substatusLabel }}</template>
+                    </span>
+                    <span
+                      v-if="oc.fora_janela_aghu"
+                      class="px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-950 text-[9.5px] font-bold"
+                      :title="`Consulta anterior à janela AGHU de ${janelaMeses} meses — mantido visível por possuir ação pendente ou reagendamento futuro`"
+                    >
+                      Fora da janela
                     </span>
                     <span>↗</span>
                   </span>
@@ -1011,10 +1042,24 @@
               </td>
 
               <!-- Data da Consulta (largura reduzida com data e hora empilhadas) -->
-              <td class="px-2 py-2.5 text-center font-mono text-gray-800 font-semibold align-top w-[84px]">
+              <td class="px-2 py-2.5 text-center font-mono text-gray-800 font-semibold align-top w-[92px]">
                 <div class="text-[11px] leading-tight">{{ formatarData(row.data_consulta) }}</div>
                 <div v-if="formatarHora(row.data_consulta)" class="text-[10px] text-gray-500 mt-0.5">
                   {{ formatarHora(row.data_consulta) }}
+                </div>
+                <div
+                  v-if="row.fora_janela_aghu"
+                  class="relative inline-flex mt-1 group/fj"
+                >
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-amber-100 text-amber-900 border border-amber-300 leading-tight cursor-default">
+                    Fora da janela
+                  </span>
+                  <div
+                    role="tooltip"
+                    class="pointer-events-none opacity-0 invisible group-hover/fj:opacity-100 group-hover/fj:visible transition-opacity duration-150 absolute left-full ml-1.5 top-1/2 -translate-y-1/2 w-56 p-2 rounded-lg bg-slate-900 text-white text-[10.5px] font-sans font-normal leading-snug shadow-lg border border-slate-700 z-50 text-left whitespace-normal"
+                  >
+                    Consulta anterior à janela AGHU de {{ janelaMeses }} meses — mantido visível por possuir ação pendente ou reagendamento futuro.
+                  </div>
                 </div>
               </td>
 
@@ -3623,6 +3668,7 @@ const resultadosBuscaGlobal = computed(() => {
           grade_sigla: row.grade_sigla,
           data_consulta: row.data_consulta,
           status: row.status_detalhe || row.status,
+          fora_janela_aghu: Boolean(row.fora_janela_aghu),
           subtabela: row.subtabela || 'PRINCIPAL',
           subtabelaLabel: row.classificacao_info?.label || '',
           substatusAcao: isTriploRow
