@@ -19,12 +19,15 @@
 
       <div class="flex flex-wrap items-center gap-2">
         <!-- Recorte Temporal -->
-        <div class="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-          <span class="text-xs font-semibold text-slate-600">Janela AGHU:</span>
+        <div class="flex items-center space-x-2 bg-amber-50 border-2 border-amber-400 rounded-lg px-3 py-1.5 shadow-xs">
+          <span class="text-xs font-extrabold text-amber-950 flex items-center gap-1">
+            <span>🗓️</span>
+            <span>Janela AGHU:</span>
+          </span>
           <select
             v-model.number="janelaMeses"
             @change="carregarPaineis(true)"
-            class="text-xs font-bold text-slate-800 bg-transparent border-none focus:ring-0 cursor-pointer"
+            class="text-xs font-extrabold text-amber-950 bg-white border border-amber-300 rounded-md px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-500 cursor-pointer"
           >
             <option :value="3">Últimos 3 meses</option>
             <option :value="6">Últimos 6 meses</option>
@@ -37,7 +40,7 @@
               type="button"
               tabindex="0"
               aria-label="Sobre a Janela AGHU"
-              class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-400 cursor-pointer select-none transition shadow-2xs"
+              class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-200 text-amber-950 border border-amber-400 hover:bg-amber-600 hover:text-white hover:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer select-none transition shadow-2xs"
             >
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -45,14 +48,14 @@
             </button>
             <div
               role="tooltip"
-              class="pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 absolute right-0 top-full mt-2 w-72 p-2.5 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed shadow-lg border border-slate-700 z-50 text-left font-normal"
+              class="pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 absolute right-0 top-full mt-2 w-80 p-2.5 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed shadow-lg border border-slate-700 z-50 text-left font-normal"
             >
               <div class="font-bold text-amber-300 mb-1">Regra da Janela AGHU</div>
               <p>
-                O recorte temporal aplica-se às <strong>Listas Principais</strong> e às classificações concluídas (<strong>verde</strong>).
+                O recorte temporal aplica-se às <strong>Listas Principais</strong> (sem observação vigente) e às classificações concluídas (<strong>verde</strong>).
               </p>
               <p class="mt-1">
-                Pacientes com <strong>ações pendentes (vermelho)</strong> ou <strong>reagendamento futuro (amarelo)</strong> permanecem sempre visíveis, mesmo com consulta anterior à janela selecionada.
+                Permanecem sempre visíveis, mesmo com consulta anterior à janela selecionada: pacientes com <strong>ações pendentes (vermelho)</strong>, <strong>reagendamento futuro (amarelo)</strong> e pacientes nas <strong>Listas Principais com observação vigente</strong>.
               </p>
             </div>
           </span>
@@ -164,9 +167,9 @@
                     <span
                       v-if="oc.fora_janela_aghu"
                       class="px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-950 text-[9.5px] font-bold"
-                      :title="`Consulta anterior à janela AGHU de ${janelaMeses} meses — mantido visível por possuir ação pendente ou reagendamento futuro`"
+                      :title="`Consulta anterior à janela AGHU de ${janelaMeses} meses — mantido visível por possuir ação pendente, reagendamento futuro ou observação vigente na Lista Principal`"
                     >
-                      Fora da janela
+                      Fora da janela temporal do AGHU selecionada
                     </span>
                     <span>↗</span>
                   </span>
@@ -970,7 +973,7 @@
                     ? `Observação vigente: ${row.observacao_vigente.texto} — Clique para abrir o card e a linha do tempo`
                     : 'Clique para abrir o card do paciente, adicionar observação e ver a linha do tempo'"
                 >
-                  <div class="flex items-start justify-between gap-1.5">
+                  <div class="flex items-center justify-between gap-1 flex-wrap">
                     <div class="flex items-center gap-1 flex-wrap min-w-0">
                       <span
                         class="font-mono font-extrabold text-[11px] px-1.5 py-0.5 rounded"
@@ -992,9 +995,9 @@
                     <div class="flex items-center gap-1 shrink-0">
                       <span
                         v-if="row.observacao_vigente"
-                        class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider bg-amber-400/90 text-amber-950 border border-amber-500/60 shadow-2xs"
+                        class="px-1.5 py-0.5 rounded-md text-[8.5px] font-extrabold uppercase tracking-wide bg-amber-400/90 text-amber-950 border border-amber-500/60 shadow-2xs whitespace-nowrap"
                       >
-                        Vigente
+                        Observação vigente
                       </span>
                       <span
                         v-else-if="row.total_observacoes > 0"
@@ -1051,14 +1054,14 @@
                   v-if="row.fora_janela_aghu"
                   class="relative inline-flex mt-1 group/fj"
                 >
-                  <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-amber-100 text-amber-900 border border-amber-300 leading-tight cursor-default">
-                    Fora da janela
+                  <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-amber-100 text-amber-900 border border-amber-300 leading-tight text-center whitespace-normal cursor-default">
+                    Fora da janela temporal do AGHU selecionada
                   </span>
                   <div
                     role="tooltip"
                     class="pointer-events-none opacity-0 invisible group-hover/fj:opacity-100 group-hover/fj:visible transition-opacity duration-150 absolute left-full ml-1.5 top-1/2 -translate-y-1/2 w-56 p-2 rounded-lg bg-slate-900 text-white text-[10.5px] font-sans font-normal leading-snug shadow-lg border border-slate-700 z-50 text-left whitespace-normal"
                   >
-                    Consulta anterior à janela AGHU de {{ janelaMeses }} meses — mantido visível por possuir ação pendente ou reagendamento futuro.
+                    Consulta anterior à janela AGHU de {{ janelaMeses }} meses — mantido visível por possuir ação pendente, reagendamento futuro ou observação vigente na Lista Principal.
                   </div>
                 </div>
               </td>
@@ -1840,7 +1843,7 @@
 
     <!-- Modal de Confirmação para Executar, Ticar ou Desfazer Classificação -->
     <div v-if="modalConfirmacao.aberto" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-gray-200">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-gray-200 max-h-[92vh] overflow-y-auto">
         <div class="flex items-start justify-between border-b border-gray-150 pb-3">
           <div>
             <span
@@ -1917,6 +1920,69 @@
               {{ modalConfirmacao.textoConfirmacaoCheck }}
             </span>
           </label>
+
+          <!-- Decisão explícita sobre Observação Vigente (quando permanece na mesma tabela) -->
+          <div
+            v-if="modalConfirmacao.row?.observacao_vigente && !modalConfirmacao.mudaDeTabela"
+            class="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide flex items-center gap-1">
+                <span>📝</span>
+                <span>Observação vigente do paciente</span>
+              </span>
+              <span
+                v-if="!modalConfirmacao.decisaoObservacaoVigente"
+                class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-200 text-amber-950"
+              >
+                Escolha obrigatória
+              </span>
+            </div>
+            <p class="text-[11px] text-amber-950 bg-white/85 border border-amber-200 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap break-words leading-snug max-h-24 overflow-y-auto">
+              {{ modalConfirmacao.row.observacao_vigente.texto }}
+            </p>
+            <div class="text-[11px] font-bold text-amber-950">
+              O que deseja fazer com esta observação vigente?
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="modalConfirmacao.decisaoObservacaoVigente = 'MANTER'"
+                class="px-2.5 py-2 rounded-lg border-2 text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="modalConfirmacao.decisaoObservacaoVigente === 'MANTER'
+                  ? 'bg-amber-200/90 border-amber-600 text-amber-950 shadow-2xs ring-1 ring-amber-500'
+                  : 'bg-white border-amber-200 text-gray-700 hover:border-amber-400 hover:bg-amber-50'"
+              >
+                <span>⭐</span>
+                <span>Manter observação vigente</span>
+              </button>
+              <button
+                type="button"
+                @click="modalConfirmacao.decisaoObservacaoVigente = 'ENCERRAR'"
+                class="px-2.5 py-2 rounded-lg border-2 text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="modalConfirmacao.decisaoObservacaoVigente === 'ENCERRAR'
+                  ? 'bg-slate-800 border-slate-900 text-white shadow-2xs ring-1 ring-slate-700'
+                  : 'bg-white border-slate-300 text-gray-700 hover:border-slate-500 hover:bg-slate-50'"
+              >
+                <span>🗂️</span>
+                <span>Encerrar observação vigente</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Aviso informativo de encerramento automático em mudança de tabela -->
+          <div
+            v-else-if="modalConfirmacao.row?.observacao_vigente && modalConfirmacao.mudaDeTabela"
+            class="p-3 rounded-xl bg-amber-50/80 border border-amber-300 space-y-1"
+          >
+            <div class="text-[11px] font-extrabold text-amber-950 flex items-center gap-1">
+              <span>ℹ️</span>
+              <span>Observação vigente será encerrada automaticamente</span>
+            </div>
+            <p class="text-[11px] text-amber-900 leading-snug">
+              Este paciente possui uma observação vigente na tabela atual, que será encerrada automaticamente porque esta ação realoca o paciente para outra tabela.
+            </p>
+          </div>
         </div>
 
         <div class="flex justify-end space-x-2 pt-3 border-t border-gray-150">
@@ -1926,7 +1992,7 @@
           <Button
             type="button"
             @click="confirmarAcaoModal"
-            :disabled="processandoClassificacao || (modalConfirmacao.requerConfirmacaoCheck && !modalConfirmacao.confirmacaoCheckMarcada)"
+            :disabled="processandoClassificacao || (modalConfirmacao.requerConfirmacaoCheck && !modalConfirmacao.confirmacaoCheckMarcada) || (Boolean(modalConfirmacao.row?.observacao_vigente && !modalConfirmacao.mudaDeTabela) && !modalConfirmacao.decisaoObservacaoVigente)"
             :variant="modalConfirmacao.variantBtn"
           >
             {{ processandoClassificacao ? 'Processando...' : modalConfirmacao.textoBotaoConfirmar }}
@@ -1937,7 +2003,7 @@
 
     <!-- Modal de Escolha: 1. Reagendamento futuro vs 2. Reagendamento imediato (com dropdown opcional de especialidade cirúrgica) -->
     <div v-if="modalReagendamento.aberto" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-gray-200">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-gray-200 max-h-[92vh] overflow-y-auto">
         <div class="flex items-start justify-between border-b border-gray-150 pb-3">
           <div>
             <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
@@ -1970,6 +2036,55 @@
             <div class="text-[11px] text-gray-600">
               Especialidade <strong>{{ modalReagendamento.row.grade_sigla }}</strong> ({{ modalReagendamento.row.grade_nome }}) ·
               Consulta em <strong>{{ formatarDataHora(modalReagendamento.row.data_consulta) }}</strong>
+            </div>
+          </div>
+
+          <!-- Decisão explícita sobre Observação Vigente -->
+          <div
+            v-if="modalReagendamento.row?.observacao_vigente"
+            class="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide flex items-center gap-1">
+                <span>📝</span>
+                <span>Observação vigente do paciente</span>
+              </span>
+              <span
+                v-if="!modalReagendamento.decisaoObservacaoVigente"
+                class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-200 text-amber-950"
+              >
+                Escolha obrigatória
+              </span>
+            </div>
+            <p class="text-[11px] text-amber-950 bg-white/85 border border-amber-200 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap break-words leading-snug max-h-24 overflow-y-auto">
+              {{ modalReagendamento.row.observacao_vigente.texto }}
+            </p>
+            <div class="text-[11px] font-bold text-amber-950">
+              O que deseja fazer com esta observação vigente?
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="modalReagendamento.decisaoObservacaoVigente = 'MANTER'"
+                class="px-2.5 py-2 rounded-lg border-2 text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="modalReagendamento.decisaoObservacaoVigente === 'MANTER'
+                  ? 'bg-amber-200/90 border-amber-600 text-amber-950 shadow-2xs ring-1 ring-amber-500'
+                  : 'bg-white border-amber-200 text-gray-700 hover:border-amber-400 hover:bg-amber-50'"
+              >
+                <span>⭐</span>
+                <span>Manter observação vigente</span>
+              </button>
+              <button
+                type="button"
+                @click="modalReagendamento.decisaoObservacaoVigente = 'ENCERRAR'"
+                class="px-2.5 py-2 rounded-lg border-2 text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="modalReagendamento.decisaoObservacaoVigente === 'ENCERRAR'
+                  ? 'bg-slate-800 border-slate-900 text-white shadow-2xs ring-1 ring-slate-700'
+                  : 'bg-white border-slate-300 text-gray-700 hover:border-slate-500 hover:bg-slate-50'"
+              >
+                <span>🗂️</span>
+                <span>Encerrar observação vigente</span>
+              </button>
             </div>
           </div>
 
@@ -2006,8 +2121,8 @@
                 <button
                   type="button"
                   @click="confirmarReagendamentoFuturo"
-                  :disabled="processandoClassificacao"
-                  class="px-3.5 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer transition shadow-2xs"
+                  :disabled="processandoClassificacao || (Boolean(modalReagendamento.row?.observacao_vigente) && !modalReagendamento.decisaoObservacaoVigente)"
+                  class="px-3.5 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition shadow-2xs"
                 >
                   {{ processandoClassificacao ? 'Processando...' : '🕒 Enviar para 1. Reagendamento futuro' }}
                 </button>
@@ -2031,8 +2146,8 @@
                 <button
                   type="button"
                   @click="confirmarReagendamentoImediato"
-                  :disabled="processandoClassificacao"
-                  class="px-3.5 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold cursor-pointer transition shadow-2xs"
+                  :disabled="processandoClassificacao || (Boolean(modalReagendamento.row?.observacao_vigente) && !modalReagendamento.decisaoObservacaoVigente)"
+                  class="px-3.5 py-2 rounded-lg bg-red-700 hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition shadow-2xs"
                 >
                   {{ processandoClassificacao ? 'Processando...' : '🔴 Enviar para 2. Reagendamento imediato' }}
                 </button>
@@ -2070,7 +2185,7 @@
             v-if="modalReagendamento.modo === 'PROMOVER_FUTURO'"
             type="button"
             @click="confirmarReagendamentoImediato"
-            :disabled="processandoClassificacao"
+            :disabled="processandoClassificacao || (Boolean(modalReagendamento.row?.observacao_vigente) && !modalReagendamento.decisaoObservacaoVigente)"
             variant="danger"
           >
             {{ processandoClassificacao ? 'Processando...' : 'Confirmar 2. Reagendamento imediato' }}
@@ -2081,7 +2196,7 @@
 
     <!-- Modal de Escolha de Destino ao Cancelar (Futuro: 2 opções | Imediato: 3 opções) ou Desfazer (Solicitado: 4 opções) -->
     <div v-if="modalTransicaoDestino.aberto" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-gray-200">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-gray-200 max-h-[92vh] overflow-y-auto">
         <div class="flex items-start justify-between border-b border-gray-150 pb-3">
           <div>
             <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-200">
@@ -2135,6 +2250,55 @@
               </div>
             </label>
           </div>
+
+          <!-- Decisão explícita sobre Observação Vigente -->
+          <div
+            v-if="modalTransicaoDestino.row?.observacao_vigente"
+            class="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide flex items-center gap-1">
+                <span>📝</span>
+                <span>Observação vigente do paciente</span>
+              </span>
+              <span
+                v-if="!modalTransicaoDestino.decisaoObservacaoVigente"
+                class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-200 text-amber-950"
+              >
+                Escolha obrigatória
+              </span>
+            </div>
+            <p class="text-[11px] text-amber-950 bg-white/85 border border-amber-200 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap break-words leading-snug max-h-24 overflow-y-auto">
+              {{ modalTransicaoDestino.row.observacao_vigente.texto }}
+            </p>
+            <div class="text-[11px] font-bold text-amber-950">
+              O que deseja fazer com esta observação vigente?
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="modalTransicaoDestino.decisaoObservacaoVigente = 'MANTER'"
+                class="px-2.5 py-2 rounded-lg border-2 text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="modalTransicaoDestino.decisaoObservacaoVigente === 'MANTER'
+                  ? 'bg-amber-200/90 border-amber-600 text-amber-950 shadow-2xs ring-1 ring-amber-500'
+                  : 'bg-white border-amber-200 text-gray-700 hover:border-amber-400 hover:bg-amber-50'"
+              >
+                <span>⭐</span>
+                <span>Manter observação vigente</span>
+              </button>
+              <button
+                type="button"
+                @click="modalTransicaoDestino.decisaoObservacaoVigente = 'ENCERRAR'"
+                class="px-2.5 py-2 rounded-lg border-2 text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                :class="modalTransicaoDestino.decisaoObservacaoVigente === 'ENCERRAR'
+                  ? 'bg-slate-800 border-slate-900 text-white shadow-2xs ring-1 ring-slate-700'
+                  : 'bg-white border-slate-300 text-gray-700 hover:border-slate-500 hover:bg-slate-50'"
+              >
+                <span>🗂️</span>
+                <span>Encerrar observação vigente</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="flex justify-end space-x-2 pt-3 border-t border-gray-150">
@@ -2144,7 +2308,7 @@
           <Button
             type="button"
             @click="confirmarTransicaoDestino"
-            :disabled="processandoClassificacao || !modalTransicaoDestino.destinoSelecionado"
+            :disabled="processandoClassificacao || !modalTransicaoDestino.destinoSelecionado || (Boolean(modalTransicaoDestino.row?.observacao_vigente) && !modalTransicaoDestino.decisaoObservacaoVigente)"
             variant="danger"
           >
             {{ processandoClassificacao ? 'Processando...' : 'Confirmar Transição' }}
@@ -2586,7 +2750,12 @@ const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
         verde++;
       }
     } else if (tabelaId === 'T2') {
-      if (sub === 'AGENDAR_APA') {
+      if (sub === 'REAGENDAR_EPO') {
+        const stReag = obterSubstatusReagendamentoRow(r);
+        if (stReag === 'FUTURO') amarelo++;
+        else if (stReag === 'SOLICITADO') verde++;
+        else vermelho++;
+      } else if (sub === 'AGENDAR_APA') {
         if (r.classificacao_info?.acao_realizada) verde++;
         else vermelho++;
       } else {
@@ -2609,9 +2778,9 @@ const contarResumoTabela = (tabelaId: AbaTabelaId, lista: any[]) => {
       vermelho: `Vermelho (${vermelho}): Reagendamento imediato (alerta ativo)`,
     },
     T2: {
-      verde: `Verde claro (${verde}): Agendamento solicitado + Sem seguimento cirúrgico`,
-      amarelo: `Amarelo claro (${amarelo}): Lista Principal`,
-      vermelho: `Vermelho (${vermelho}): Agendamento imediato (alerta ativo)`,
+      verde: `Verde claro (${verde}): Reagendamento solicitado + Agendamento solicitado + Sem seguimento cirúrgico`,
+      amarelo: `Amarelo claro (${amarelo}): Lista Principal + Reagendamento futuro`,
+      vermelho: `Vermelho (${vermelho}): Reagendamento imediato + Agendamento imediato (alerta ativo)`,
     },
     T3_2: {
       verde: `Verde claro (${verde}): Reagendamento solicitado + Sem seguimento cirúrgico`,
@@ -2862,6 +3031,7 @@ const subtabelasAbaAtual = computed(() => {
   if (abaAtiva.value === 'T2') {
     return [
       { id: 'PRINCIPAL', icone: '📋', titulo: 'Lista Principal', descricao: 'Pacientes com EPO realizada aguardando liberação/ação', ...resumoSub('PRINCIPAL') },
+      { id: 'REAGENDAR_EPO', icone: '📅', titulo: 'Classificação: Reagendar consulta EPO', descricao: 'Solicitação de reagendamento de EPO', ...resumoSub('REAGENDAR_EPO') },
       { id: 'AGENDAR_APA', icone: '📅', titulo: 'Classificação: Agendar consulta APA', descricao: 'Solicitação de marcação da APA', ...resumoSub('AGENDAR_APA') },
       { id: 'SEM_SEGUIMENTO', icone: '🚫', titulo: 'Classificação: Sem seguimento cirúrgico', descricao: 'Sem seguimento cirúrgico identificado', ...resumoSub('SEM_SEGUIMENTO') },
     ];
@@ -2895,6 +3065,7 @@ const opcoesClassificacaoAbaAtual = computed(() => {
   }
   if (abaAtiva.value === 'T2') {
     return [
+      { codigo: 'REAGENDAR_EPO', icone: '📅', label: 'Reagendar consulta EPO', hint: 'Segrega para a classificação Reagendar consulta EPO (futuro ou imediato com alerta)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'AGENDAR_APA', icone: '📅', label: 'Agendar consulta APA', hint: 'Segrega para a classificação Agendar consulta APA e gera alerta vermelho até ser marcada como solicitada', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
     ];
@@ -3049,6 +3220,7 @@ const modalReagendamento = ref<{
   label: string;
   clsInfo?: any;
   especialidadeIndicada: string;
+  decisaoObservacaoVigente: '' | 'MANTER' | 'ENCERRAR';
 }>({
   aberto: false,
   modo: 'LISTA_PRINCIPAL',
@@ -3057,6 +3229,7 @@ const modalReagendamento = ref<{
   label: '',
   clsInfo: undefined,
   especialidadeIndicada: '',
+  decisaoObservacaoVigente: '',
 });
 
 const fecharModalReagendamento = () => {
@@ -3072,23 +3245,28 @@ const abrirModalPromoverFuturo = (row: any, clsInfo: any) => {
     label: clsInfo.label || clsInfo.classificacao,
     clsInfo,
     especialidadeIndicada: clsInfo.especialidade_indicada || '',
+    decisaoObservacaoVigente: '',
   };
 };
 
 const confirmarReagendamentoFuturo = async () => {
   const m = modalReagendamento.value;
   if (!m.aberto || !m.row) return;
-  await aplicarClassificacao(m.row, m.codigoClassificacao, 'FUTURO', m.especialidadeIndicada);
+  if (m.row.observacao_vigente && !m.decisaoObservacaoVigente) return;
+  const encerrarObs = Boolean(m.row.observacao_vigente && m.decisaoObservacaoVigente === 'ENCERRAR');
+  await aplicarClassificacao(m.row, m.codigoClassificacao, 'FUTURO', m.especialidadeIndicada, encerrarObs);
   fecharModalReagendamento();
 };
 
 const confirmarReagendamentoImediato = async () => {
   const m = modalReagendamento.value;
   if (!m.aberto || !m.row) return;
+  if (m.row.observacao_vigente && !m.decisaoObservacaoVigente) return;
+  const encerrarObs = Boolean(m.row.observacao_vigente && m.decisaoObservacaoVigente === 'ENCERRAR');
   if (m.modo === 'LISTA_PRINCIPAL') {
-    await aplicarClassificacao(m.row, m.codigoClassificacao, 'IMEDIATO', m.especialidadeIndicada);
+    await aplicarClassificacao(m.row, m.codigoClassificacao, 'IMEDIATO', m.especialidadeIndicada, encerrarObs);
   } else if (m.clsInfo) {
-    await executarTransicaoClassificacao(m.row, m.clsInfo.id, 'IMEDIATO', m.especialidadeIndicada);
+    await executarTransicaoClassificacao(m.row, m.clsInfo.id, 'IMEDIATO', m.especialidadeIndicada, encerrarObs);
   }
   fecharModalReagendamento();
 };
@@ -3102,6 +3280,7 @@ const modalTransicaoDestino = ref<{
   origemLabel: string;
   destinoSelecionado: string;
   opcoes: Array<{ destino: string; titulo: string; descricao: string }>;
+  decisaoObservacaoVigente: '' | 'MANTER' | 'ENCERRAR';
 }>({
   aberto: false,
   tipoAcao: 'CANCELAR',
@@ -3110,6 +3289,7 @@ const modalTransicaoDestino = ref<{
   origemLabel: '',
   destinoSelecionado: '',
   opcoes: [],
+  decisaoObservacaoVigente: '',
 });
 
 const abrirModalTransicaoDestino = (row: any, clsInfo: any, tipoAcao: 'CANCELAR' | 'DESFAZER') => {
@@ -3148,6 +3328,7 @@ const abrirModalTransicaoDestino = (row: any, clsInfo: any, tipoAcao: 'CANCELAR'
     origemLabel,
     destinoSelecionado: opcoes[0]?.destino || '',
     opcoes,
+    decisaoObservacaoVigente: '',
   };
 };
 
@@ -3158,7 +3339,9 @@ const fecharModalTransicaoDestino = () => {
 const confirmarTransicaoDestino = async () => {
   const m = modalTransicaoDestino.value;
   if (!m.aberto || !m.row || !m.clsInfo || !m.destinoSelecionado) return;
-  await executarTransicaoClassificacao(m.row, m.clsInfo.id, m.destinoSelecionado);
+  if (m.row.observacao_vigente && !m.decisaoObservacaoVigente) return;
+  const encerrarObs = Boolean(m.row.observacao_vigente && m.decisaoObservacaoVigente === 'ENCERRAR');
+  await executarTransicaoClassificacao(m.row, m.clsInfo.id, m.destinoSelecionado, undefined, encerrarObs);
   fecharModalTransicaoDestino();
 };
 
@@ -3180,6 +3363,8 @@ const modalConfirmacao = ref<{
   requerConfirmacaoCheck?: boolean;
   confirmacaoCheckMarcada?: boolean;
   textoConfirmacaoCheck?: string;
+  mudaDeTabela?: boolean;
+  decisaoObservacaoVigente?: '' | 'MANTER' | 'ENCERRAR';
 }>({
   aberto: false,
   acaoTipo: 'CLASSIFICAR',
@@ -3195,6 +3380,8 @@ const modalConfirmacao = ref<{
   requerConfirmacaoCheck: false,
   confirmacaoCheckMarcada: false,
   textoConfirmacaoCheck: '',
+  mudaDeTabela: false,
+  decisaoObservacaoVigente: '',
 });
 
 const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
@@ -3209,6 +3396,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
       label: opt.label,
       clsInfo: undefined,
       especialidadeIndicada: '',
+      decisaoObservacaoVigente: '',
     };
     return;
   }
@@ -3250,6 +3438,8 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
     textoConfirmacaoCheck: isProntoLec
       ? 'Confirmo que este paciente já foi colocado com o status "Liberado para cirurgia" no Sistema LEC.'
       : '',
+    mudaDeTabela: isPromocao,
+    decisaoObservacaoVigente: '',
   };
 };
 
@@ -3279,6 +3469,8 @@ const solicitarConfirmacaoTicar = (row: any, clsInfo: any) => {
     variantBtn: vaiMarcar ? 'success' : 'danger',
     row,
     clsInfo,
+    mudaDeTabela: false,
+    decisaoObservacaoVigente: '',
   };
 };
 
@@ -3299,6 +3491,8 @@ const solicitarConfirmacaoDesfazer = (row: any, clsInfo: any, isPromocao = false
     variantBtn: 'danger',
     row,
     clsInfo,
+    mudaDeTabela: isPromocao,
+    decisaoObservacaoVigente: '',
   };
 };
 
@@ -3310,17 +3504,21 @@ const confirmarAcaoModal = async () => {
   const m = modalConfirmacao.value;
   if (!m.aberto) return;
   if (m.requerConfirmacaoCheck && !m.confirmacaoCheckMarcada) return;
+  const exigeDecisaoObs = Boolean(m.row?.observacao_vigente && !m.mudaDeTabela);
+  if (exigeDecisaoObs && !m.decisaoObservacaoVigente) return;
+  const encerrarObs = Boolean(exigeDecisaoObs && m.decisaoObservacaoVigente === 'ENCERRAR');
   if (m.acaoTipo === 'CLASSIFICAR' && m.row && m.codigoClassificacao) {
     await aplicarClassificacao(
       m.row,
       m.codigoClassificacao,
       undefined,
-      m.permitirEspecialidadeIndicada ? (m.especialidadeIndicada || '') : undefined
+      m.permitirEspecialidadeIndicada ? (m.especialidadeIndicada || '') : undefined,
+      encerrarObs
     );
   } else if (m.acaoTipo === 'TICAR' && m.row && m.clsInfo) {
-    await alternarTicarAcao(m.row, m.clsInfo);
+    await alternarTicarAcao(m.row, m.clsInfo, encerrarObs);
   } else if (m.acaoTipo === 'DESFAZER' && m.row && m.clsInfo) {
-    await desfazerClassificacao(m.row, m.clsInfo.id);
+    await desfazerClassificacao(m.row, m.clsInfo.id, encerrarObs);
   }
   fecharModalConfirmacao();
 };
@@ -3333,7 +3531,8 @@ const aplicarClassificacao = async (
   row: any,
   codigoClassificacao: string,
   modoReagendamento?: 'FUTURO' | 'IMEDIATO',
-  especialidadeIndicada?: string
+  especialidadeIndicada?: string,
+  encerrarObservacaoVigente = false
 ) => {
   processandoClassificacao.value = true;
   try {
@@ -3350,9 +3549,12 @@ const aplicarClassificacao = async (
       classificacao: codigoClassificacao,
       modo_reagendamento: modoReagendamento || undefined,
       especialidade_indicada: (especialidadeIndicada || '').trim() || undefined,
-      perfil_executor: obterNomePerfilAtivo()
+      perfil_executor: obterNomePerfilAtivo(),
+      encerrar_observacao_vigente: Boolean(encerrarObservacaoVigente),
     });
-    toast.success(`Classificação aplicada ao prontuário #${row.prontuario}!`);
+    toast.success(
+      `Classificação aplicada ao prontuário #${row.prontuario}!${encerrarObservacaoVigente ? ' (Observação vigente encerrada.)' : ''}`
+    );
     await carregarPaineis(true);
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao aplicar classificação.');
@@ -3365,7 +3567,8 @@ const executarTransicaoClassificacao = async (
   row: any,
   classificacaoId: string,
   destino: string,
-  especialidadeIndicada?: string
+  especialidadeIndicada?: string,
+  encerrarObservacaoVigente = false
 ) => {
   processandoClassificacao.value = true;
   try {
@@ -3375,6 +3578,7 @@ const executarTransicaoClassificacao = async (
       especialidade_indicada: (especialidadeIndicada || '').trim() || undefined,
       nome_paciente: row?.nome_paciente,
       perfil_executor: obterNomePerfilAtivo(),
+      encerrar_observacao_vigente: Boolean(encerrarObservacaoVigente),
     });
     const labelsDest: Record<string, string> = {
       PRINCIPAL: 'Lista Principal',
@@ -3382,7 +3586,9 @@ const executarTransicaoClassificacao = async (
       IMEDIATO: '2. Reagendamento imediato',
       SEM_SEGUIMENTO: 'Sem seguimento cirúrgico',
     };
-    toast.success(`Paciente #${row?.prontuario || ''} movido para ${labelsDest[destino] || destino}!`);
+    toast.success(
+      `Paciente #${row?.prontuario || ''} movido para ${labelsDest[destino] || destino}!${encerrarObservacaoVigente ? ' (Observação vigente encerrada.)' : ''}`
+    );
     await carregarPaineis(true);
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao executar transição da classificação.');
@@ -3391,7 +3597,7 @@ const executarTransicaoClassificacao = async (
   }
 };
 
-const alternarTicarAcao = async (row: any, clsInfo: any) => {
+const alternarTicarAcao = async (row: any, clsInfo: any, encerrarObservacaoVigente = false) => {
   processandoClassificacao.value = true;
   try {
     const novoValor = !clsInfo.acao_realizada;
@@ -3399,10 +3605,13 @@ const alternarTicarAcao = async (row: any, clsInfo: any) => {
       id: clsInfo.id,
       acao_realizada: novoValor,
       nome_paciente: row?.nome_paciente,
-      perfil_executor: obterNomePerfilAtivo()
+      perfil_executor: obterNomePerfilAtivo(),
+      encerrar_observacao_vigente: Boolean(encerrarObservacaoVigente),
     });
     const termoToast = isAcaoAgendamentoConsulta(clsInfo) ? 'solicitado' : 'executada';
-    toast.success(novoValor ? `Marcado como ${termoToast}!` : 'Marcação desfeita.');
+    toast.success(
+      `${novoValor ? `Marcado como ${termoToast}!` : 'Marcação desfeita.'}${encerrarObservacaoVigente ? ' (Observação vigente encerrada.)' : ''}`
+    );
     await carregarPaineis(true);
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao atualizar status da ação.');
@@ -3411,16 +3620,19 @@ const alternarTicarAcao = async (row: any, clsInfo: any) => {
   }
 };
 
-const desfazerClassificacao = async (row: any, classificacaoId: string) => {
+const desfazerClassificacao = async (row: any, classificacaoId: string, encerrarObservacaoVigente = false) => {
   processandoClassificacao.value = true;
   try {
     await api.delete(`/api/navegacao/classificacao/${encodeURIComponent(classificacaoId)}`, {
       params: {
         perfil_executor: obterNomePerfilAtivo(),
-        nome_paciente: row?.nome_paciente
+        nome_paciente: row?.nome_paciente,
+        encerrar_observacao_vigente: Boolean(encerrarObservacaoVigente),
       }
     });
-    toast.info('Classificação desfeita. Paciente retornado ao status anterior.');
+    toast.info(
+      `Classificação desfeita. Paciente retornado ao status anterior.${encerrarObservacaoVigente ? ' (Observação vigente encerrada.)' : ''}`
+    );
     await carregarPaineis(true);
   } catch (error: any) {
     toast.error(error.response?.data?.detail || 'Erro ao desfazer classificação.');
@@ -4615,6 +4827,24 @@ const exportarTabelaExcel = () => {
           nomeAba: 'Lista Principal',
           nomeSubtabelaTitulo: 'Lista Principal',
           filtroSub: { subtabela: 'PRINCIPAL' }
+        },
+        {
+          nomeAba: 'Reag. EPO - 1. Futuro',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta EPO — 1. Reagendamento futuro',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'FUTURO' },
+          incluirEspIndicada: true,
+        },
+        {
+          nomeAba: 'Reag. EPO - 2. Imediato',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta EPO — 2. Reagendamento imediato',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'PENDENTES' },
+          incluirEspIndicada: true,
+        },
+        {
+          nomeAba: 'Reag. EPO - 3. Solicitado',
+          nomeSubtabelaTitulo: 'Classificação: Reagendar consulta EPO — 3. Reagendamento solicitado',
+          filtroSub: { subtabela: 'REAGENDAR_EPO', substatusAcao: 'SOLICITADAS' },
+          incluirEspIndicada: true,
         },
         {
           nomeAba: 'Agendar APA - 1. Imediato',

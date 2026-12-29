@@ -644,6 +644,11 @@ CLASSIFICACOES_POR_TABELA: Dict[str, Dict[str, Dict[str, Any]]] = {
         },
     },
     "T2": {
+        "REAGENDAR_EPO": {
+            "label": "Reagendar consulta EPO",
+            "requer_acao": True,
+            "tipo": "SUBTABELA",
+        },
         "AGENDAR_APA": {
             "label": "Agendar consulta APA",
             "requer_acao": True,
@@ -757,15 +762,18 @@ def _montar_listas_paineis_com_resgate(
     set_epo: set,
     set_apa: set,
     hoje_date: date,
+    obs_vigente_tabs_por_pac: Optional[Dict[int, set]] = None,
 ) -> Dict[str, Any]:
     """
     Agrupa consultas EPO/APA por paciente, aplica progressão de estágio (EPO -> APA),
     cruza com classificações persistidas e aplica a regra de visibilidade temporal:
     - Pacientes dentro da janela (rows_janela): todos exibidos normalmente (`fora_janela_aghu=False`).
-    - Pacientes resgatados fora da janela (rows_resgate): exibidos apenas quando a classificação
-      efetiva compatível com o evento mais recente no AGHU satisfizer `_classificacao_isenta_janela`
-      (`fora_janela_aghu=True`). Caso um evento mais recente no AGHU tenha superado a classificação
-      antiga, ela entra em `classificacoes_superadas` e o paciente não é exibido na janela atual.
+    - Pacientes resgatados fora da janela (rows_resgate): exibidos (`fora_janela_aghu=True`) quando:
+      (a) a classificação efetiva compatível satisfizer `_classificacao_isenta_janela` (pendentes vermelhas / reagendamento futuro amarelo); OU
+      (b) caírem na Lista Principal de uma tabela onde possuem observação `VIGENTE`.
+      Caso um evento mais recente no AGHU tenha superado a classificação antiga ou realocado o paciente
+      para outra tabela, as classificações entram em `classificacoes_superadas` e os realocados entram em
+      `realocados_fora_janela` para encerramento automático da observação vigente da tabela anterior.
     """
     tabela_1_1: List[Dict[str, Any]] = []
     tabela_1_2: List[Dict[str, Any]] = []
@@ -773,6 +781,19 @@ def _montar_listas_paineis_com_resgate(
     tabela_3_1: List[Dict[str, Any]] = []
     tabela_3_2: List[Dict[str, Any]] = []
     tabela_4: List[Dict[str, Any]] = []
+    realocados_fora_janela: List[Tuple[int, str, Dict[str, Any]]] = []
+
+    obs_map = obs_vigente_tabs_por_pac or {}
+
+    def _tem_obs_vigente_tab(pcod_check: int, tab_check: str) -> bool:
+        return tab_check in obs_map.get(pcod_check, set())
+
+    def _registrar_se_realocado(pcod_check: int, tab_final: str, item_final: Dict[str, Any], is_fora: bool) -> None:
+        if not is_fora:
+            return
+        obs_tabs = obs_map.get(pcod_check)
+        if obs_tabs and any(t_old != tab_final for t_old in obs_tabs):
+            realocados_fora_janela.append((pcod_check, tab_final, item_final))
 
     pacs_na_janela = {int(r["pac_codigo"]) for r in rows_janela}
     epo_por_pac: Dict[int, List[Dict[str, Any]]] = {}
@@ -855,7 +876,8 @@ def _montar_listas_paineis_com_resgate(
         if em_estagio_apa and apa_atual:
             item_apa = {k: v for k, v in apa_atual.items() if k != "dt_obj"}
             if item_apa["status"] == "Agendado":
-                if not fora_janela:
+                _registrar_se_realocado(pcod, "T3_1", item_apa, fora_janela)
+                if not fora_janela or _tem_obs_vigente_tab(pcod, "T3_1"):
                     tabela_3_1.append(item_apa)
             elif item_apa["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
                 cls_32 = classif_por_pac_tab.get((pcod, "T3_2"))
@@ -875,15 +897,19 @@ def _montar_listas_paineis_com_resgate(
                             classificacoes_ativas_ids.add(cls_4.id)
                             item_apa["subtabela"] = cls_4.classificacao
                             item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
-                        if not fora_janela or (cls_4_ok and _classificacao_isenta_janela(cls_4)):
+                        _registrar_se_realocado(pcod, "T4", item_apa, fora_janela)
+                        manter_principal_obs = (not cls_4_ok) and _tem_obs_vigente_tab(pcod, "T4")
+                        if not fora_janela or (cls_4_ok and _classificacao_isenta_janela(cls_4)) or manter_principal_obs:
                             tabela_4.append(item_apa)
                     else:
                         item_apa["subtabela"] = cls_32.classificacao
                         item_apa["classificacao_info"] = _serializar_classificacao(cls_32)
+                        _registrar_se_realocado(pcod, "T3_2", item_apa, fora_janela)
                         if not fora_janela or _classificacao_isenta_janela(cls_32):
                             tabela_3_2.append(item_apa)
                 else:
-                    if not fora_janela:
+                    _registrar_se_realocado(pcod, "T3_2", item_apa, fora_janela)
+                    if not fora_janela or _tem_obs_vigente_tab(pcod, "T3_2"):
                         tabela_3_2.append(item_apa)
             elif item_apa["status"] == "Realizado":
                 item_apa["exames_solicitados"] = []
@@ -895,12 +921,15 @@ def _montar_listas_paineis_com_resgate(
                     classificacoes_ativas_ids.add(cls_4.id)
                     item_apa["subtabela"] = cls_4.classificacao
                     item_apa["classificacao_info"] = _serializar_classificacao(cls_4)
-                if not fora_janela or (cls_4_ok and _classificacao_isenta_janela(cls_4)):
+                _registrar_se_realocado(pcod, "T4", item_apa, fora_janela)
+                manter_principal_obs = (not cls_4_ok) and _tem_obs_vigente_tab(pcod, "T4")
+                if not fora_janela or (cls_4_ok and _classificacao_isenta_janela(cls_4)) or manter_principal_obs:
                     tabela_4.append(item_apa)
         elif epo_atual:
             item_epo = {k: v for k, v in epo_atual.items() if k != "dt_obj"}
             if item_epo["status"] == "Agendado":
-                if not fora_janela:
+                _registrar_se_realocado(pcod, "T1_1", item_epo, fora_janela)
+                if not fora_janela or _tem_obs_vigente_tab(pcod, "T1_1"):
                     tabela_1_1.append(item_epo)
             elif item_epo["status"] in ("Agendado (data passada)", "Agendado (Data Passada)", "Falta do paciente", "Falta do profissional"):
                 cls_12 = classif_por_pac_tab.get((pcod, "T1_2"))
@@ -919,15 +948,19 @@ def _montar_listas_paineis_com_resgate(
                             classificacoes_ativas_ids.add(cls_2.id)
                             item_epo["subtabela"] = cls_2.classificacao
                             item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
-                        if not fora_janela or (cls_2_ok and _classificacao_isenta_janela(cls_2)):
+                        _registrar_se_realocado(pcod, "T2", item_epo, fora_janela)
+                        manter_principal_obs = (not cls_2_ok) and _tem_obs_vigente_tab(pcod, "T2")
+                        if not fora_janela or (cls_2_ok and _classificacao_isenta_janela(cls_2)) or manter_principal_obs:
                             tabela_2.append(item_epo)
                     else:
                         item_epo["subtabela"] = cls_12.classificacao
                         item_epo["classificacao_info"] = _serializar_classificacao(cls_12)
+                        _registrar_se_realocado(pcod, "T1_2", item_epo, fora_janela)
                         if not fora_janela or _classificacao_isenta_janela(cls_12):
                             tabela_1_2.append(item_epo)
                 else:
-                    if not fora_janela:
+                    _registrar_se_realocado(pcod, "T1_2", item_epo, fora_janela)
+                    if not fora_janela or _tem_obs_vigente_tab(pcod, "T1_2"):
                         tabela_1_2.append(item_epo)
             elif item_epo["status"] == "Realizado":
                 item_epo["exames_solicitados"] = []
@@ -938,7 +971,9 @@ def _montar_listas_paineis_com_resgate(
                     classificacoes_ativas_ids.add(cls_2.id)
                     item_epo["subtabela"] = cls_2.classificacao
                     item_epo["classificacao_info"] = _serializar_classificacao(cls_2)
-                if not fora_janela or (cls_2_ok and _classificacao_isenta_janela(cls_2)):
+                _registrar_se_realocado(pcod, "T2", item_epo, fora_janela)
+                manter_principal_obs = (not cls_2_ok) and _tem_obs_vigente_tab(pcod, "T2")
+                if not fora_janela or (cls_2_ok and _classificacao_isenta_janela(cls_2)) or manter_principal_obs:
                     tabela_2.append(item_epo)
 
     classificacoes_superadas = [
@@ -954,6 +989,7 @@ def _montar_listas_paineis_com_resgate(
         "tabela_3_2": tabela_3_2,
         "tabela_4": tabela_4,
         "classificacoes_superadas": classificacoes_superadas,
+        "realocados_fora_janela": realocados_fora_janela,
     }
 
 
@@ -1121,9 +1157,10 @@ class ClassificarPacientePayload(BaseModel):
     grade_nome_ref: Optional[str] = None
     status_consulta_ref: Optional[str] = None
     classificacao: str
-    modo_reagendamento: Optional[str] = None  # 'FUTURO' | 'IMEDIATO' (apenas para REAGENDAR_EPO / REAGENDAR_APA)
-    especialidade_indicada: Optional[str] = None  # opcional ao enviar para 2. Reagendamento imediato
+    modo_reagendamento: Optional[str] = None  # 'FUTURO' | 'IMEDIATO' (apenas para REAGENDAR_EPO)
+    especialidade_indicada: Optional[str] = None  # opcional ao enviar para agendamento/reagendamento
     perfil_executor: Optional[str] = None
+    encerrar_observacao_vigente: bool = False
 
 
 class TicarAcaoClassificacaoPayload(BaseModel):
@@ -1131,6 +1168,7 @@ class TicarAcaoClassificacaoPayload(BaseModel):
     acao_realizada: bool = True
     nome_paciente: Optional[str] = None
     perfil_executor: Optional[str] = None
+    encerrar_observacao_vigente: bool = False
 
 
 class TransicaoClassificacaoPayload(BaseModel):
@@ -1139,6 +1177,7 @@ class TransicaoClassificacaoPayload(BaseModel):
     especialidade_indicada: Optional[str] = None  # opcional ao promover FUTURO -> IMEDIATO
     nome_paciente: Optional[str] = None
     perfil_executor: Optional[str] = None
+    encerrar_observacao_vigente: bool = False
 
 
 @router.post("/classificar", response_model=dict)
@@ -1282,6 +1321,17 @@ async def classificar_paciente_navegacao(
                 usuario=username,
                 tabela_especifica=tab,
             )
+    elif payload.encerrar_observacao_vigente:
+        await _encerrar_obs_vigente_com_historico(
+            db=db,
+            pac_codigo=int(payload.pac_codigo),
+            prontuario=str(payload.prontuario).strip(),
+            nome_paciente=nome_pac_str,
+            tabela_origem=tab,
+            motivo=f"Encerrada ao classificar como '{meta['label']}'",
+            usuario=username,
+            perfil_executor=perfil_exec,
+        )
 
     await db.commit()
     invalidate_navegacao_cache()
@@ -1433,6 +1483,18 @@ async def transicionar_classificacao_navegacao(
                 usuario=username,
             )
 
+        if payload.encerrar_observacao_vigente:
+            await _encerrar_obs_vigente_com_historico(
+                db=db,
+                pac_codigo=int(obj.pac_codigo),
+                prontuario=pront_str,
+                nome_paciente=nome_pac_str,
+                tabela_origem=tab_orig,
+                motivo=f"Encerrada durante transição de '{label_orig}' para '2. Reagendamento imediato'",
+                usuario=username,
+                perfil_executor=perfil_exec,
+            )
+
         await db.commit()
         invalidate_navegacao_cache()
         return {"ok": True, "destino": destino, "classificacao": _serializar_classificacao(obj)}
@@ -1477,6 +1539,17 @@ async def transicionar_classificacao_navegacao(
             perfil_executor=perfil_exec,
             usuario=username,
         )
+        if payload.encerrar_observacao_vigente:
+            await _encerrar_obs_vigente_com_historico(
+                db=db,
+                pac_codigo=int(obj.pac_codigo),
+                prontuario=pront_str,
+                nome_paciente=nome_pac_str,
+                tabela_origem=tab_orig,
+                motivo=f"Encerrada durante transição de '{label_orig}' para '1. Reagendamento futuro'",
+                usuario=username,
+                perfil_executor=perfil_exec,
+            )
         await db.commit()
         invalidate_navegacao_cache()
         return {"ok": True, "destino": destino, "classificacao": _serializar_classificacao(obj)}
@@ -1517,6 +1590,17 @@ async def transicionar_classificacao_navegacao(
             perfil_executor=perfil_exec,
             usuario=username,
         )
+        if payload.encerrar_observacao_vigente:
+            await _encerrar_obs_vigente_com_historico(
+                db=db,
+                pac_codigo=int(obj.pac_codigo),
+                prontuario=pront_str,
+                nome_paciente=nome_pac_str,
+                tabela_origem=tab_orig,
+                motivo="Encerrada ao classificar como 'Sem seguimento cirúrgico'",
+                usuario=username,
+                perfil_executor=perfil_exec,
+            )
         await db.commit()
         invalidate_navegacao_cache()
         return {"ok": True, "destino": destino, "classificacao": _serializar_classificacao(obj)}
@@ -1550,6 +1634,17 @@ async def transicionar_classificacao_navegacao(
         perfil_executor=perfil_exec,
         usuario=username,
     )
+    if payload.encerrar_observacao_vigente:
+        await _encerrar_obs_vigente_com_historico(
+            db=db,
+            pac_codigo=int(obj.pac_codigo),
+            prontuario=pront_str,
+            nome_paciente=nome_pac_str,
+            tabela_origem=tab_orig,
+            motivo=f"Encerrada ao retornar de '{label_orig}' para Lista Principal",
+            usuario=username,
+            perfil_executor=perfil_exec,
+        )
     await db.delete(obj)
     await db.commit()
     invalidate_navegacao_cache()
@@ -1685,6 +1780,19 @@ async def ticar_acao_classificacao_navegacao(
             usuario=username,
         )
 
+    if payload.encerrar_observacao_vigente:
+        acao_lbl = f"marcar '{label_cls}' como {termo_cumprimento}" if payload.acao_realizada else f"desfazer marcação de '{label_cls}'"
+        await _encerrar_obs_vigente_com_historico(
+            db=db,
+            pac_codigo=int(obj.pac_codigo),
+            prontuario=str(obj.prontuario).strip(),
+            nome_paciente=nome_pac_str,
+            tabela_origem=obj.tabela_origem,
+            motivo=f"Encerrada ao {acao_lbl}",
+            usuario=username,
+            perfil_executor=perfil_exec,
+        )
+
     await db.commit()
     invalidate_navegacao_cache()
     return _serializar_classificacao(obj)
@@ -1693,8 +1801,9 @@ async def ticar_acao_classificacao_navegacao(
 @router.delete("/classificacao/{classificacao_id:path}", response_model=dict)
 async def desfazer_classificacao_navegacao(
     classificacao_id: str,
-    perfil_executor: Optional[str] = Query(None),
-    nome_paciente: Optional[str] = Query(None),
+    perfil_executor: Optional[str] = None,
+    nome_paciente: Optional[str] = None,
+    encerrar_observacao_vigente: bool = False,
     db: AsyncSession = Depends(get_app_db_session),
     user_info: dict = Depends(auth_handler.decode_token),
 ):
@@ -1799,6 +1908,17 @@ async def desfazer_classificacao_navegacao(
                 usuario=username,
                 tabela_especifica=tab_dependente,
             )
+    elif encerrar_observacao_vigente:
+        await _encerrar_obs_vigente_com_historico(
+            db=db,
+            pac_codigo=int(pac_cod),
+            prontuario=str(pront_str).strip(),
+            nome_paciente=nome_pac_str,
+            tabela_origem=tab_orig,
+            motivo=f"Encerrada ao cancelar/desfazer '{label_cls}'",
+            usuario=username,
+            perfil_executor=perfil_exec,
+        )
 
     await db.commit()
     invalidate_navegacao_cache()
@@ -1857,9 +1977,51 @@ async def _encerrar_observacoes_vigentes_paciente(
     return encerradas
 
 
+async def _encerrar_obs_vigente_com_historico(
+    db: AsyncSession,
+    pac_codigo: int,
+    prontuario: str,
+    nome_paciente: str,
+    tabela_origem: str,
+    motivo: str,
+    usuario: str,
+    perfil_executor: str,
+) -> int:
+    """Encerra observações vigentes do paciente na tabela atual e registra no Histórico quando houver encerramento."""
+    encerradas = await _encerrar_observacoes_vigentes_paciente(
+        db=db,
+        pac_codigo=pac_codigo,
+        motivo=motivo,
+        usuario=usuario,
+        tabela_especifica=tabela_origem,
+    )
+    if encerradas > 0:
+        tab_nome = NOMES_TABELAS_NAVEGACAO.get(tabela_origem, tabela_origem)
+        cod_pront_int = int(prontuario) if str(prontuario).strip().isdigit() else 0
+        await registrar_evento_historico(
+            db=db,
+            tipo="NAV_OBSERVACAO",
+            origem_menu="Jornada Pré-operatória",
+            evento_tipo="EXECUCAO",
+            detalhes=(
+                f"[Jornada Pré-operatória · {tab_nome}] Encerrou a observação vigente do prontuário "
+                f"#{prontuario} ({nome_paciente}). Motivo: {motivo}."
+            ),
+            status="CONCLUIDO",
+            especialidade="—",
+            procedimento=tab_nome,
+            codigo_paciente=cod_pront_int,
+            nome_paciente=nome_paciente,
+            perfil_executor=perfil_executor,
+            usuario=usuario,
+        )
+    return encerradas
+
+
 async def _sincronizar_estados_e_observacoes(
     db: AsyncSession,
     listas_por_tabela: Dict[str, List[Dict[str, Any]]],
+    realocados_fora_janela: Optional[List[Tuple[int, str, Dict[str, Any]]]] = None,
 ) -> None:
     """
     Sincroniza em lote o estado de painel dos pacientes na Jornada:
@@ -1875,6 +2037,9 @@ async def _sincronizar_estados_e_observacoes(
         for item in lista:
             pcod = int(item["pac_codigo"])
             estado_atual_map[pcod] = (tab_id, item)
+    for pcod_r, nova_tab_r, item_r in (realocados_fora_janela or []):
+        if int(pcod_r) not in estado_atual_map:
+            estado_atual_map[int(pcod_r)] = (nova_tab_r, item_r)
 
     res_est = await db.execute(select(NavegacaoEstadoPaciente))
     estados_db: Dict[int, NavegacaoEstadoPaciente] = {
@@ -2454,6 +2619,7 @@ async def obter_paineis_navegacao(
     tabela_3_1: List[Dict[str, Any]] = []
     tabela_3_2: List[Dict[str, Any]] = []
     tabela_4: List[Dict[str, Any]] = []
+    realocados_fora_janela: List[Tuple[int, str, Dict[str, Any]]] = []
 
     if siglas_principais:
         sql_principais = text("""
@@ -2485,14 +2651,31 @@ async def obter_paineis_navegacao(
         res_principais = await aghu_db.execute(sql_principais, {"siglas": siglas_principais, "meses": meses})
         rows_principais = [dict(r) for r in res_principais.mappings().all()]
 
-        # Resgate complementar cirúrgico (sem corte de data) apenas para pacientes que possuem
-        # ação pendente (vermelho) ou reagendamento futuro (amarelo) salva e ficaram fora da janela_meses.
+        # Carrega pacientes com observação VIGENTE para mantê-los visíveis nas Listas Principais fora da janela
+        await _garantir_tabelas_jornada_extras(db)
+        res_obs_vig = await db.execute(
+            select(NavegacaoObservacao.pac_codigo, NavegacaoObservacao.tabela_origem).where(
+                NavegacaoObservacao.status == "VIGENTE"
+            )
+        )
+        obs_vigente_tabs_por_pac: Dict[int, set] = {}
+        for pcod_o, tab_o in res_obs_vig.all():
+            obs_vigente_tabs_por_pac.setdefault(int(pcod_o), set()).add(str(tab_o))
+
+        # Resgate complementar cirúrgico (sem corte de data) para pacientes fora da janela_meses que possuem:
+        # (a) ação pendente (vermelho) ou reagendamento futuro (amarelo); OU
+        # (b) observação VIGENTE (mantidos quando permanecerem na Lista Principal da respectiva tabela).
         pacs_na_janela = {int(r["pac_codigo"]) for r in rows_principais}
-        pacs_resgate = sorted({
+        pacs_resgate_cls = {
             int(c_obj.pac_codigo)
             for c_obj in classif_por_pac_tab.values()
             if _classificacao_isenta_janela(c_obj) and int(c_obj.pac_codigo) not in pacs_na_janela
-        })
+        }
+        pacs_resgate_obs = {
+            int(pc_o) for pc_o in obs_vigente_tabs_por_pac.keys()
+            if int(pc_o) not in pacs_na_janela
+        }
+        pacs_resgate = sorted(pacs_resgate_cls | pacs_resgate_obs)
         rows_resgate: List[Dict[str, Any]] = []
         if pacs_resgate:
             sql_resgate = text("""
@@ -2534,6 +2717,7 @@ async def obter_paineis_navegacao(
             set_epo=set_epo,
             set_apa=set_apa,
             hoje_date=hoje_date,
+            obs_vigente_tabs_por_pac=obs_vigente_tabs_por_pac,
         )
         tabela_1_1 = montado["tabela_1_1"]
         tabela_1_2 = montado["tabela_1_2"]
@@ -2542,6 +2726,7 @@ async def obter_paineis_navegacao(
         tabela_3_2 = montado["tabela_3_2"]
         tabela_4 = montado["tabela_4"]
         classificacoes_superadas = montado["classificacoes_superadas"]
+        realocados_fora_janela = montado["realocados_fora_janela"]
 
         # Limpeza automática de classificações/pendências que foram superadas por um novo evento no AGHU
         if classificacoes_superadas:
@@ -2898,6 +3083,7 @@ async def obter_paineis_navegacao(
             "T3_2": tabela_3_2,
             "T4": tabela_4,
         },
+        realocados_fora_janela=realocados_fora_janela,
     )
 
     payload_out = {
