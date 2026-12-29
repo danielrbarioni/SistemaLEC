@@ -42,6 +42,7 @@
               <option value="Outras Solicitações">Outras Solicitações</option>
               <option value="Jornada Pré-operatória">Jornada Pré-operatória</option>
               <option value="Usuários">Usuários</option>
+              <option value="Suporte">Suporte</option>
             </select>
           </div>
 
@@ -113,6 +114,10 @@
                 <option value="CRIAR_CATEGORIZACAO">Criação de Categorização</option>
                 <option value="EDITAR_CATEGORIZACAO">Edição de Categorização</option>
                 <option value="EXCLUIR_CATEGORIZACAO">Exclusão de Categorização</option>
+              </optgroup>
+              <optgroup label="Menu Suporte">
+                <option value="SUPORTE_SOLICITACAO">Solicitação de Suporte</option>
+                <option value="SUPORTE_TRANSFERENCIA">Transferência de Suporte</option>
               </optgroup>
             </select>
           </div>
@@ -653,7 +658,7 @@
               :class="modalDetalhes.solic.status === 'REJEITADO' ? 'border-red-200 text-red-900' : modalDetalhes.solic.status === 'APROVADO' ? 'border-emerald-200 text-emerald-900' : 'border-gray-200 text-gray-800'"
             >
               <span class="text-[11px] font-bold uppercase tracking-wider flex items-center space-x-1.5">
-                <span>💬 Decisão / Resposta da Gestão LEC</span>
+                <span>{{ formatarOrigemMenu(modalDetalhes.solic.origem_menu) === 'Suporte' ? '💬 Resposta de Suporte' : '💬 Decisão / Resposta da Gestão LEC' }}</span>
               </span>
               <span :class="getStatusBadgeClass(modalDetalhes.solic.status)">{{ modalDetalhes.solic.status }}</span>
             </div>
@@ -677,7 +682,9 @@
                 class="px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase"
                 :class="modalDetalhes.solic.status === 'REJEITADO' ? 'bg-red-100 text-red-800 border border-red-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'"
               >
-                {{ modalDetalhes.solic.status === 'REJEITADO' ? 'Solicitação Rejeitada' : 'Solicitação Aprovada' }}
+                {{ formatarOrigemMenu(modalDetalhes.solic.origem_menu) === 'Suporte'
+                  ? (modalDetalhes.solic.status === 'REJEITADO' ? 'Solicitação Não Atendida' : 'Solicitação Atendida')
+                  : (modalDetalhes.solic.status === 'REJEITADO' ? 'Solicitação Rejeitada' : 'Solicitação Aprovada') }}
               </span>
             </div>
 
@@ -1423,6 +1430,7 @@ const formatarOrigemMenu = (origem?: string) => {
   if (origem === 'Navegação' || origem === 'Navegacao' || origem === 'Jornada Pré-operatória') return 'Jornada Pré-operatória';
   if (origem === 'Outras Solicitações') return 'Outras Solicitações';
   if (origem === 'Perfis' || origem === 'Usuários') return 'Usuários';
+  if (origem === 'Suporte') return 'Suporte';
   return origem;
 };
 
@@ -1506,6 +1514,10 @@ const formatarTipo = (tipo: string) => {
     case 'CRIAR_CATEGORIZACAO': return 'Criação de Categorização';
     case 'EDITAR_CATEGORIZACAO': return 'Edição de Categorização';
     case 'EXCLUIR_CATEGORIZACAO': return 'Exclusão de Categorização';
+
+    // Ações do menu Suporte
+    case 'SUPORTE_SOLICITACAO': return 'Solicitação de Suporte';
+    case 'SUPORTE_TRANSFERENCIA': return 'Transferência de Suporte';
     
     default: return tipo;
   }
@@ -1557,6 +1569,10 @@ const getTipoBadgeClass = (tipo: string) => {
     case 'CRIAR_CATEGORIZACAO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300';
     case 'EDITAR_CATEGORIZACAO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-blue-800 border border-amber-300';
     case 'EXCLUIR_CATEGORIZACAO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-red-700 border border-amber-300';
+
+    // Suporte
+    case 'SUPORTE_SOLICITACAO': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-900 border border-cyan-300';
+    case 'SUPORTE_TRANSFERENCIA': return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-900 border border-blue-300';
     
     default: return 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-800';
   }
@@ -1974,7 +1990,7 @@ const obterMudancasCompletas = (solic: any) => {
 // Helper para extrair a solicitação original alvo referenciada em um evento de resposta
 const extrairSolicitacaoAlvoResposta = (solic: any) => {
   if (!solic || !solic.detalhes) return null;
-  const match = solic.detalhes.match(/(Aprovou|Rejeitou|Cancelou)\s+a\s+solicitação\s+#([a-zA-Z0-9_-]+)(?:\s*\((.*?)\))?/i);
+  const match = solic.detalhes.match(/(Aprovou|Rejeitou|Cancelou|Atendeu|Não atendeu|Transferiu)\s+a\s+solicitação\s+#([a-zA-Z0-9_-]+)(?:\s*\((.*?)\))?/i);
   if (match) {
     return {
       acao: match[1],

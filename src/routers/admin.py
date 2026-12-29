@@ -3,8 +3,10 @@ from pydantic import BaseModel
 from typing import List
 
 from ..auth.auth import auth_handler
+from .suporte import router as suporte_router
 
 router = APIRouter(prefix="/api", tags=["Admin"])
+router.include_router(suporte_router)
 
 class AdminData(BaseModel):
     message: str

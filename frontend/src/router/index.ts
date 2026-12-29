@@ -10,6 +10,7 @@ import NavegacaoLec from '../views/NavegacaoLec.vue';
 import OutrasSolicitacoesInclusao from '../views/OutrasSolicitacoesInclusao.vue';
 import SubstituicaoLec from '../views/SubstituicaoLec.vue';
 import Perfis from '../views/Perfis.vue';
+import Suporte from '../views/Suporte.vue';
 import Historico from '../views/Historico.vue';
 
 
@@ -74,6 +75,12 @@ const routes = [
     component: Perfis,
     meta: { requiresAuth: true },
   },
+  {
+    path: '/suporte',
+    name: 'Suporte',
+    component: Suporte,
+    meta: { requiresAuth: true },
+  },
 ];
 
 const router = createRouter({
@@ -93,7 +100,7 @@ router.beforeEach((to, _from, next: NavigationGuardNext) => {
     const perfilTipo = perfisStore.perfilAtivo?.tipo;
 
     if (perfilTipo === 'NENHUM' || perfilTipo === 'OBSERVADOR' || perfilTipo === 'BLOCO_CIRURGICO') {
-      if (to.path !== '/perfis' && to.name !== 'Login' && to.name !== 'Usuários' && to.name !== 'Perfis') {
+      if (to.path !== '/perfis' && to.path !== '/suporte' && to.name !== 'Login' && to.name !== 'Usuários' && to.name !== 'Perfis' && to.name !== 'Suporte') {
         try {
           if (perfilTipo !== 'BLOCO_CIRURGICO') {
             const toast = useToast();

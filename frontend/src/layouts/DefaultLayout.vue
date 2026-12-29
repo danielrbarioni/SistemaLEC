@@ -123,6 +123,14 @@
           </span>
         </router-link>
 
+        <router-link v-if="authStore.isAuthenticated" to="/suporte" class="flex items-center space-x-2 py-2.5 px-4 rounded transition duration-200 hover:bg-paper-active-link hover:text-white w-full">
+          <LifebuoyIcon class="h-6 w-6 shrink-0" />
+          <span>Suporte</span>
+          <span v-if="mostrarBadgeSuporte" class="ml-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums">
+            {{ countAlertasSuporte }}
+          </span>
+        </router-link>
+
         <div v-if="authStore.isAuthenticated" class="pt-3 mt-3 border-t border-white/20">
           <a
             href="http://10.34.3.49:8080/lec/"
@@ -198,6 +206,7 @@ import {
   MapIcon,
   ClockIcon,
   UserGroupIcon,
+  LifebuoyIcon,
 } from '@heroicons/vue/24/outline';
 import ProfileDropdown from '../components/ProfileDropdown.vue';
 import Button from '../components/Button.vue';
@@ -216,6 +225,7 @@ const perfisStore = usePerfisStore();
 const countPendentes = ref(0);
 const countAlertasNavegacao = ref(0);
 const countUsuarioSolicitacoesPendentes = ref(0);
+const countAlertasSuporte = ref(0);
 const outrasSolicitacoesAberto = ref(route.path.startsWith('/outras-solicitacoes'));
 const alertasOutrasSolicitacoes = ref({
   total: 0,
@@ -306,6 +316,26 @@ const carregarCountOutrasSolicitacoes = async () => {
   }
 };
 
+const carregarCountAlertasSuporte = async () => {
+  if (!authStore.isAuthenticated) {
+    countAlertasSuporte.value = 0;
+    return;
+  }
+  const pAtivo = perfisStore.perfilAtivo;
+  if (!pAtivo || (pAtivo.tipo !== 'ADMIN' && pAtivo.tipo !== 'GESTAO_LEC')) {
+    countAlertasSuporte.value = 0;
+    return;
+  }
+  try {
+    const { data } = await api.get('/api/suporte/alertas/count', {
+      params: { perfil_id: pAtivo.id },
+    });
+    countAlertasSuporte.value = Number(data?.count || 0);
+  } catch (error) {
+    console.error('Erro ao carregar count de alertas do suporte', error);
+  }
+};
+
 const mostrarBadgeSistemaLec = computed(() => {
   const p = perfisStore.perfilAtivo;
   return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countPendentes.value > 0;
@@ -321,6 +351,11 @@ const mostrarBadgePerfis = computed(() => {
   return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countUsuarioSolicitacoesPendentes.value > 0;
 });
 
+const mostrarBadgeSuporte = computed(() => {
+  const p = perfisStore.perfilAtivo;
+  return p && (p.tipo === 'ADMIN' || p.tipo === 'GESTAO_LEC') && countAlertasSuporte.value > 0;
+});
+
 const verificarAcessoRotaAtual = () => {
   if (!authStore.isAuthenticated || perfisStore.perfis.length === 0) return;
   const p = perfisStore.perfilAtivo;
@@ -333,13 +368,14 @@ const verificarAcessoRotaAtual = () => {
   }
 };
 
-// Monitora login, perfil ativo e alterações de rotas para atualizar o count e validar acesso
-watch([() => authStore.isAuthenticated, () => perfisStore.perfilAtivoId, () => perfisStore.acessoMenusLecPermitido, () => route.path], () => {
+// Monitora login, token/perfil ativo e alterações de rotas para atualizar o count e validar acesso
+watch([() => authStore.isAuthenticated, () => authStore.accessToken, () => perfisStore.perfilAtivoId, () => perfisStore.acessoMenusLecPermitido, () => route.path], () => {
   verificarAcessoRotaAtual();
   carregarCountPendentes();
   carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
   carregarCountOutrasSolicitacoes();
+  carregarCountAlertasSuporte();
   if (route.path.startsWith('/outras-solicitacoes')) {
     outrasSolicitacoesAberto.value = true;
   }
@@ -354,8 +390,10 @@ onMounted(async () => {
   carregarCountAlertasNavegacao();
   carregarCountUsuarioSolicitacoes();
   carregarCountOutrasSolicitacoes();
+  carregarCountAlertasSuporte();
   window.addEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
   window.addEventListener('outras-solicitacoes-alertas-updated', carregarCountOutrasSolicitacoes);
+  window.addEventListener('suporte-alertas-updated', carregarCountAlertasSuporte);
   intervalId = setInterval(() => {
     if (authStore.isAuthenticated) {
       perfisStore.fetchPerfis(true).then(() => verificarAcessoRotaAtual());
@@ -364,12 +402,14 @@ onMounted(async () => {
     carregarCountAlertasNavegacao();
     carregarCountUsuarioSolicitacoes();
     carregarCountOutrasSolicitacoes();
+    carregarCountAlertasSuporte();
   }, 10000);
 });
 
 onUnmounted(() => {
   window.removeEventListener('navegacao-alertas-updated', carregarCountAlertasNavegacao);
   window.removeEventListener('outras-solicitacoes-alertas-updated', carregarCountOutrasSolicitacoes);
+  window.removeEventListener('suporte-alertas-updated', carregarCountAlertasSuporte);
   if (intervalId) clearInterval(intervalId);
 });
 
