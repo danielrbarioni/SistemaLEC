@@ -2138,7 +2138,7 @@
                   <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-red-600 text-white">Gera alerta</span>
                 </div>
                 <p class="text-[11px] text-red-900 leading-snug">
-                  O reagendamento deve ser feito no momento atual. Gera alerta vermelho até receber o check de ação solicitada.
+                  O reagendamento deve ser feito no momento atual. Gera alerta vermelho até receber o check de ação solicitada ou até a consulta ser efetivamente agendada no AGHU (novo evento).
                 </p>
               </div>
 
@@ -2158,7 +2158,7 @@
           <!-- Fluxo a partir de 1. Reagendamento futuro -> 2. Reagendamento imediato -->
           <template v-else>
             <p class="leading-relaxed text-gray-700 font-medium">
-              O paciente sairá de <strong>1. Reagendamento futuro</strong> e irá para <strong>2. Reagendamento imediato</strong>, passando a gerar alerta vermelho até ser marcado como solicitado.
+              O paciente sairá de <strong>1. Reagendamento futuro</strong> e irá para <strong>2. Reagendamento imediato</strong>, passando a gerar alerta vermelho até ser marcado como solicitado ou até a consulta ser efetivamente agendada no AGHU (novo evento).
             </p>
             <div class="form-group bg-red-50/60 p-3 rounded-xl border border-red-200 space-y-1.5">
               <label class="block text-[11px] font-bold text-red-950">
@@ -3066,20 +3066,20 @@ const opcoesClassificacaoAbaAtual = computed(() => {
   if (abaAtiva.value === 'T2') {
     return [
       { codigo: 'REAGENDAR_EPO', icone: '📅', label: 'Reagendar consulta EPO', hint: 'Segrega para a classificação Reagendar consulta EPO (futuro ou imediato com alerta)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
-      { codigo: 'AGENDAR_APA', icone: '📅', label: 'Agendar consulta APA', hint: 'Segrega para a classificação Agendar consulta APA e gera alerta vermelho até ser marcada como solicitada', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
+      { codigo: 'AGENDAR_APA', icone: '📅', label: 'Agendar consulta APA', hint: 'Segrega para a classificação Agendar consulta APA e gera alerta vermelho até ser marcada como solicitada ou até a consulta ser efetivamente agendada no AGHU (novo evento)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
     ];
   }
   if (abaAtiva.value === 'T3_2') {
     return [
-      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA e gera alerta vermelho até ser marcada como solicitada', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
+      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA e gera alerta vermelho até ser marcada como solicitada ou até a consulta ser efetivamente agendada no AGHU (novo evento)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
       { codigo: 'REALIZADA_SEM_REGISTRO_AGHU', icone: '✅', label: 'Realizada (sem registro no AGHU)', hint: 'Envia para a Lista Principal de APA realizada com status equivalente a Realizada', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
     ];
   }
   if (abaAtiva.value === 'T4') {
     return [
-      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA e gera alerta vermelho até ser marcada como solicitada', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
+      { codigo: 'REAGENDAR_APA', icone: '📅', label: 'Reagendar consulta APA', hint: 'Segrega para a classificação Reagendar consulta APA e gera alerta vermelho até ser marcada como solicitada ou até a consulta ser efetivamente agendada no AGHU (novo evento)', btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' },
       { codigo: 'PACIENTE_PRONTO_LEC', icone: '🏥', label: 'Paciente "liberado para cirurgia" no Sistema LEC', hint: 'Classifica o paciente como "liberado para cirurgia" no Sistema LEC mediante confirmação (sem pendência)', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'PROCEDIMENTO_JA_REALIZADO', icone: '🩺', label: 'Procedimento já realizado', hint: 'Segrega manualmente o paciente para a classificação Procedimento já realizado', btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300' },
       { codigo: 'SEM_SEGUIMENTO', icone: '🚫', label: 'Sem seguimento cirúrgico', hint: 'Segrega para a classificação Sem seguimento cirúrgico', btnClass: 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300' },
@@ -3424,7 +3424,7 @@ const solicitarConfirmacaoClassificar = (row: any, opt: any) => {
       ? `O paciente será movido para a classificação "${opt.label}" (sem pendência). Para concluir, confirme abaixo que o paciente já foi colocado neste status no Sistema LEC.`
       : `Confirma aplicar a classificação "${opt.label}" para este paciente? Ele será ${destinoTexto}${
           isComAlerta
-            ? (isAgend ? ' e gerará um alerta de ação pendente até ser marcada como solicitada.' : ' e gerará um alerta de ação pendente.')
+            ? (isAgend ? ' e gerará um alerta de ação pendente até ser marcada como solicitada ou até a consulta ser efetivamente agendada no AGHU (novo evento).' : ' e gerará um alerta de ação pendente.')
             : '.'
         }`,
     textoBotaoConfirmar: isProntoLec ? 'Confirmar "Liberado para cirurgia" no LEC' : 'Confirmar Classificação',
